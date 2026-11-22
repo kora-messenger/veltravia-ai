@@ -1066,6 +1066,31 @@ conversation already in progress: under this page's thread they sat below the
 person's own message, which reads as advice given after they had already asked
 (Ijezie, 2026-11-15). Typing does not remove them; only a sent message does.
 
+## The first paint (loading)
+
+`index.html` carries a static frame inside `#root`, so a visitor sees the application's own
+arrangement before the bundle and `runtime-config.json` have arrived. Its content area is a loading
+state, not a picture of the chat: one line reading `Thinking` with three animated periods, in the
+same 14px muted type and on the same gutter as the chat's own thinking row (measured against the
+running app: 14px, `--v-text-muted`, 12px gutter under 560px, 16px above it, 720px column).
+
+Two deliberate departures from the reference capture, both the owner's instruction (Ijezie,
+2026-11-22):
+
+1. **No agent mark beside the words.** The reference draws its blue eye icon before `Thinking...`.
+   The wait is the words alone: no avatar, no brand, nothing that could read as a turn.
+2. **The connection is named.** The page is a network application: the bundle, the configuration
+   and the first API answer all arrive over it. If the browser reports no connection at load the
+   frame says so at once, and otherwise after a ten second grace period, replacing the wait with
+   `Veltravia AI needs a connection to load.` and a `Try again` link that reloads. A word that
+   spins forever is a lie about what is happening.
+
+The row is announced as `role="status"` with `aria-live="polite"` and `aria-busy="true"`, so the
+wait is spoken instead of leaving a screen reader on a page with no words on it. The frame still
+carries no answer, account, balance or name. `boot-shell.test.ts` pins the wording, the semantics,
+the absence of any mark in the row, the type and gutter against `chat.css` and `tokens.css`, and the
+offline hand-off.
+
 ## The workspace sheet
 
 Tapping the drawer's profile line opens a bottom sheet, measured from a screen

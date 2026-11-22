@@ -73,6 +73,9 @@
         --vb-bone-b: #e9e5df;
         /* The message box is a white card now, not the grey field it was. */
         --vb-box: #ffffff;
+        /* --v-text-muted (--v-neutral-600) and --v-primary (--v-brand-600). */
+        --vb-muted: #5f5852;
+        --vb-accent: #5a4bd3;
         display: flex;
         min-height: 100dvh;
         background: var(--vb-bg);
@@ -85,6 +88,8 @@
         --vb-bone-a: #1f1d1a;
         --vb-bone-b: #2a2828;
         --vb-box: #171512;
+        --vb-muted: #a9a29b;
+        --vb-accent: #8d7fe9;
       }
       .vb__nav {
         display: none;
@@ -144,7 +149,73 @@
       }
       .vb__body {
         flex: 1;
-        padding: 20px 16px;
+        padding: 32px 16px 24px;
+      }
+      .vb__thread {
+        max-inline-size: 720px;
+        margin: 0 auto;
+      }
+      /* The loading state, measured from the app's own thinking row: 14px, the
+         muted text colour, the thread's gutter, one line. Only the words: no
+         agent mark, no avatar, nothing that could be read as an answer. */
+      .vb__thinking[hidden] {
+        display: none;
+      }
+      .vb__thinking {
+        display: flex;
+        align-items: baseline;
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--vb-muted);
+      }
+      .vb__dots {
+        display: inline-flex;
+      }
+      .vb__dots i {
+        font-style: normal;
+        animation: vb-dot 1.3s infinite ease-in-out;
+      }
+      .vb__dots i:nth-child(2) {
+        animation-delay: 0.16s;
+      }
+      .vb__dots i:nth-child(3) {
+        animation-delay: 0.32s;
+      }
+      @keyframes vb-dot {
+        0%,
+        60%,
+        100% {
+          opacity: 0.25;
+        }
+        30% {
+          opacity: 1;
+        }
+      }
+      /* The page is a network application: without a connection the bundle never
+         arrives. Saying so, with a way to try again, beats a word that spins
+         forever. */
+      .vb__offline {
+        margin: 0;
+        max-inline-size: 34ch;
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--vb-muted);
+      }
+      .vb__offline[hidden] {
+        display: none;
+      }
+      .vb__retry {
+        display: inline;
+        margin: 0 0 0 2px;
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        color: var(--vb-accent);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        cursor: pointer;
       }
       .vb__foot {
         padding: 0 8px 12px;
@@ -183,9 +254,19 @@
           display: flex;
         }
       }
+      /* The chat scroll uses the same narrower gutter under 560px. */
+      @media (max-width: 560px) {
+        .vb__body {
+          padding: 16px 12px;
+        }
+      }
       @media (prefers-reduced-motion: reduce) {
         .vb__bone {
           animation: none;
+        }
+        .vb__dots i {
+          animation: none;
+          opacity: 1;
         }
       }
     </style>
@@ -231,33 +312,58 @@
             <span class="vb__bone" style="inline-size: 120px; block-size: 18px"></span>
           </div>
           <div class="vb__body">
-            <span
-              class="vb__bone"
-              style="inline-size: 62%; max-inline-size: 320px; block-size: 20px"
-            ></span>
-            <span
-              class="vb__bone"
-              style="
-                inline-size: 90%;
-                max-inline-size: 560px;
-                block-size: 14px;
-                margin-block-start: 14px;
-              "
-            ></span>
-            <span
-              class="vb__bone"
-              style="
-                inline-size: 74%;
-                max-inline-size: 480px;
-                block-size: 14px;
-                margin-block-start: 10px;
-              "
-            ></span>
+            <div class="vb__thread">
+              <p class="vb__thinking" role="status" aria-live="polite" aria-busy="true">
+                Thinking<span class="vb__dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>
+              </p>
+              <p class="vb__offline" role="alert" hidden>
+                Veltravia AI needs a connection to load.
+                <button class="vb__retry" type="button">Try again</button>
+              </p>
+            </div>
           </div>
           <div class="vb__foot"><div class="vb__box"></div></div>
         </div>
       </div>
     </div>
+    <script>
+      /*
+        The connection is part of loading. The bundle, the runtime configuration
+        and the first API answer all arrive over the network, so a page with no
+        connection would otherwise show "Thinking" forever. This says what is
+        actually wrong and offers one way forward.
+      */
+      (function () {
+        var GRACE_MS = 10000;
+        var shown = false;
+        function booting() {
+          return document.querySelector('[data-boot]') !== null;
+        }
+        function showOffline() {
+          if (shown || !booting()) return;
+          var thinking = document.querySelector('.vb__thinking');
+          var offline = document.querySelector('.vb__offline');
+          if (thinking === null || offline === null) return;
+          shown = true;
+          thinking.hidden = true;
+          offline.hidden = false;
+        }
+        function retry() {
+          window.location.reload();
+        }
+        var button = document.querySelector('.vb__retry');
+        if (button !== null) button.addEventListener('click', retry);
+        window.addEventListener('offline', showOffline);
+        window.addEventListener('online', function () {
+          if (shown && booting()) retry();
+        });
+        if (navigator.onLine === false) {
+          showOffline();
+        } else {
+          window.setTimeout(showOffline, GRACE_MS);
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
