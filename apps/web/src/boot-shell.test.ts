@@ -71,7 +71,7 @@ describe('the first-paint frame', () => {
     expect(svg).toContain('aria-hidden="true"');
     // Nothing readable on the page. The labels are clipped or still hidden.
     expect(plainText(frame)).toBe(
-      'Loading Veltravia AI This is taking longer than usual. Try again Veltravia AI needs a connection to load. Try again',
+      'Loading Veltravia AI This is taking longer than usual. Try again Veltravia AI could not start on this browser. Try again Veltravia AI needs a connection to load. Try again',
     );
     expect(element(frame, 'span', 'vb__sr')).toBe(
       '<span class="vb__sr">Loading Veltravia AI</span>',
@@ -193,8 +193,24 @@ describe('the first-paint frame', () => {
     // The watchdog picks the message from the browser's own report.
     expect(html).toMatch(/if \(navigator\.onLine === false\) showOffline\(\);/);
     expect(html).toMatch(/else showSlow\(\);/);
-    // Both offers reload, and neither is inside the hidden offline sentence only.
-    expect(frame.match(/class="vb__retry"/g)).toHaveLength(2);
+    // Every state offers the same reload, and none of them is a dead end.
+    expect(frame.match(/class="vb__retry"/g)).toHaveLength(3);
+  });
+
+  it('says a failure is a failure, not a slow connection', () => {
+    const frame = frameMarkup();
+    const failed = element(frame, 'p', 'vb__failed');
+    expect(failed).toContain('could not start');
+    expect(failed).toContain('role="alert"');
+    expect(failed).toContain('class="vb__detail"');
+    expect(failed).toContain('hidden');
+    // A bundle that never arrives or throws while starting takes this path,
+    // and it hides the two wait states rather than sitting beside them.
+    expect(html).toContain("window.addEventListener('unhandledrejection'");
+    expect(html).toMatch(/target\.tagName === 'SCRIPT'/);
+    expect(html).toMatch(/function showFailed\(detail\)[\s\S]*?offline\.hidden = true/);
+    // It is announced, and it never claims the connection is at fault.
+    expect(failed).not.toContain('needs a connection');
   });
 
   it('reads the same theme preference the ThemeProvider writes', () => {

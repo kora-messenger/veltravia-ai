@@ -1099,6 +1099,11 @@ and the first API answer all arrive over it, so two different failures get two d
 - Ten seconds with a working connection but nothing on screen keeps the ring and adds
   `This is taking longer than usual.` with the same link.
 
+A third state is not a wait at all: if the bundle never arrives or the page throws while starting,
+the frame says `Veltravia AI could not start on this browser.` with the reason in one short line and
+the same `Try again`. A failure is the one state a person cannot wait their way out of, so it is
+never reported as slow or as offline.
+
 The distinction is the point: a slow load is not a missing connection, and saying so would be a lie
 in the other direction. The slow line also covers the one case a static host creates on its own: an
 HTML document cached for ten minutes (GitHub Pages sends `max-age=600`) can point at a bundle the
@@ -1109,6 +1114,12 @@ Two departures from the reference capture, both the owner's instruction (Ijezie,
 1. **No agent mark anywhere in the wait.** The reference draws its blue eye icon before
    `Thinking...`. The wait is the ring and the word alone: no avatar, no brand per turn.
 2. **The connection is named.** The reference leaves a blank page until the bundle arrives.
+
+**The weight of the first screen.** Every screen used to ship in one file of about 900KB. The chat
+is the landing screen and stays in the entry chunk; the other twenty-eight screens load on the click
+that opens them, which took the entry to 365KB (111KB gzipped). A screen still on its way shows the
+same `Thinking` row, and `AppErrorBoundary` catches a screen whose file does not arrive so it is a
+sentence and a reload rather than a blank page.
 
 Measured on the built page at 390 and 1280: the ring is centred in the content area (195/394 on a
 390x844 phone, the body's own centre), 0.9s linear infinite, `#5a4bd3` on `#d5d0c9` in light and

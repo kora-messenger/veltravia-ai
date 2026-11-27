@@ -223,6 +223,26 @@
       .vb__slow[hidden] {
         display: none;
       }
+      /* A failure is not a wait: when the page stops while starting, say that,
+         with the one thing that can be tried from here. */
+      .vb__failed {
+        margin: 0 auto;
+        max-inline-size: 40ch;
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--vb-muted);
+        text-align: center;
+      }
+      .vb__failed[hidden] {
+        display: none;
+      }
+      .vb__detail {
+        display: block;
+        margin-block-start: 6px;
+        font-size: 12px;
+        opacity: 0.75;
+        overflow-wrap: anywhere;
+      }
       .vb__loading .vb__slow {
         margin-block-start: 14px;
       }
@@ -352,6 +372,11 @@
                 This is taking longer than usual.
                 <button class="vb__retry" type="button">Try again</button>
               </p>
+              <p class="vb__failed" role="alert" hidden>
+                Veltravia AI could not start on this browser.
+                <span class="vb__detail"></span>
+                <button class="vb__retry" type="button">Try again</button>
+              </p>
             </div>
             <p class="vb__offline" role="alert" hidden>
               Veltravia AI needs a connection to load.
@@ -394,9 +419,40 @@
           loading.hidden = true;
           offline.hidden = false;
         }
+        function showFailed(detail) {
+          var loading = document.querySelector('.vb__loading');
+          var offline = document.querySelector('.vb__offline');
+          var failed = document.querySelector('.vb__failed');
+          if (failed === null) return;
+          shown = true;
+          if (loading !== null) loading.hidden = true;
+          if (offline !== null) offline.hidden = true;
+          var line = failed.querySelector('.vb__detail');
+          if (line !== null && detail) line.textContent = String(detail).slice(0, 120);
+          failed.hidden = false;
+        }
         function retry() {
           window.location.reload();
         }
+        // A bundle that fails to arrive, or throws while starting, is not a slow
+        // connection and must not be reported as one: it is a failure, and it is
+        // the only state a person cannot wait their way out of.
+        window.addEventListener(
+          'error',
+          function (event) {
+            if (!booting()) return;
+            var target = event.target;
+            if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
+              showFailed('A file this page needs did not load.');
+              return;
+            }
+            showFailed(event.message || 'The page stopped while starting.');
+          },
+          true,
+        );
+        window.addEventListener('unhandledrejection', function () {
+          if (booting()) showFailed('The page stopped while starting.');
+        });
         var buttons = document.querySelectorAll('.vb__retry');
         for (var i = 0; i < buttons.length; i += 1) {
           buttons[i].addEventListener('click', retry);

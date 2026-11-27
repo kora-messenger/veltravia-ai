@@ -1,3 +1,6 @@
+// First, before anything else runs: a phone with an older engine must not fail
+// on a method that has a direct stand-in.
+import './polyfills';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
