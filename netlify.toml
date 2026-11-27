@@ -1,0 +1,22 @@
+# A second place to serve the same build.
+#
+# The Pages hostname is unreachable from at least one real network (a carrier
+# that refuses github.io outright): the connection never leaves the phone, so no
+# change in this repository can fix it. This file makes the same build one click
+# on Netlify, which serves it from its own hostname.
+#
+# Nothing here is a second source of truth: same command, same output directory.
+
+[build]
+  command = "npm run build --workspace @veltravia/web"
+  publish = "apps/web/dist"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# The app routes on the hash, so every path is the same document. The rule keeps
+# a direct link to any path working instead of 404ing.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

@@ -1233,3 +1233,16 @@ head, its "Message credits" row and its track, with the figures printed as "—"
 (unknown, not zero: no progress bar claims a value) and the reason underneath.
 With that, the sheet stands at the reference's 681dp even on a deployment where
 credits cannot be read at all.
+
+## Where it is served, and the hostname that is not
+
+The web build is published by `.github/workflows/pages.yml` to
+`https://kora-messenger.github.io/veltravia-ai/`. That hostname is unreachable from at least one
+real network (Ijezie's carrier, 2026-11-27): the browser reports `ERR_CONNECTION_REFUSED` while the
+site answers from every other network tried, and public DNS resolves it correctly. A refused
+connection never reaches GitHub, so nothing in this repository causes or fixes it.
+
+`netlify.toml` at the root serves the identical build (`npm run build --workspace @veltravia/web`,
+publishing `apps/web/dist`) so the app can be opened from a hostname that is not `github.io`. Import
+the repository in Netlify, keep the detected settings, and the site appears on `*.netlify.app` with
+no further configuration.
