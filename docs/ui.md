@@ -1091,11 +1091,18 @@ The wait ends when the read _settles_, not when it succeeds. `useChat` reports
 landing comes up with the chip saying what it knows. Without that, a failed read would leave the
 page thinking forever, which is the one thing a loading state must never do.
 
-**When the connection is missing** the page is a network application: the bundle, the configuration
-and the first API answer all arrive over it. If the browser reports no connection at load the frame
-says so at once, and otherwise after a ten second grace period, replacing the ring with
-`Veltravia AI needs a connection to load.` and a `Try again` link that reloads. A mark that turns
-forever is a lie about what is happening.
+**When the wait is not going well** the page is a network application: the bundle, the configuration
+and the first API answer all arrive over it, so two different failures get two different sentences.
+
+- No connection (the browser's own `offline` report, at load or during the wait) replaces the ring
+  with `Veltravia AI needs a connection to load.` and a `Try again` link that reloads.
+- Ten seconds with a working connection but nothing on screen keeps the ring and adds
+  `This is taking longer than usual.` with the same link.
+
+The distinction is the point: a slow load is not a missing connection, and saying so would be a lie
+in the other direction. The slow line also covers the one case a static host creates on its own: an
+HTML document cached for ten minutes (GitHub Pages sends `max-age=600`) can point at a bundle the
+next deploy has already replaced, and `Try again` is the only honest way out of that.
 
 Two departures from the reference capture, both the owner's instruction (Ijezie, 2026-11-27):
 

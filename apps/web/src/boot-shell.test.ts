@@ -69,9 +69,9 @@ describe('the first-paint frame', () => {
     expect(svg).toContain('r="9"');
     // Decorative: the words beside it carry the meaning for a screen reader.
     expect(svg).toContain('aria-hidden="true"');
-    // Nothing readable on the page. The label is clipped, not shown.
+    // Nothing readable on the page. The labels are clipped or still hidden.
     expect(plainText(frame)).toBe(
-      'Loading Veltravia AI Veltravia AI needs a connection to load. Try again',
+      'Loading Veltravia AI This is taking longer than usual. Try again Veltravia AI needs a connection to load. Try again',
     );
     expect(element(frame, 'span', 'vb__sr')).toBe(
       '<span class="vb__sr">Loading Veltravia AI</span>',
@@ -175,9 +175,26 @@ describe('the first-paint frame', () => {
     expect(html).toContain("addEventListener('offline'");
     expect(html).toContain("addEventListener('online'");
     expect(html).toMatch(/GRACE_MS = \d+/);
-    // The two states never show at once.
+    // The three states never show at once.
     expect(styles).toMatch(/\.vb__loading\[hidden\]\s*{[^}]*display:\s*none/);
     expect(styles).toMatch(/\.vb__offline\[hidden\]\s*{[^}]*display:\s*none/);
+    expect(styles).toMatch(/\.vb__slow\[hidden\]\s*{[^}]*display:\s*none/);
+  });
+
+  it('does not call a slow load a missing connection', () => {
+    const frame = frameMarkup();
+    const slow = element(frame, 'p', 'vb__slow');
+    // A slow load keeps the ring and says it is slow; only the browser's own
+    // offline report turns into the connection sentence.
+    expect(slow).toContain('taking longer than usual');
+    expect(slow).toContain('class="vb__retry"');
+    expect(slow).toContain('hidden');
+    expect(slow).not.toContain('needs a connection');
+    // The watchdog picks the message from the browser's own report.
+    expect(html).toMatch(/if \(navigator\.onLine === false\) showOffline\(\);/);
+    expect(html).toMatch(/else showSlow\(\);/);
+    // Both offers reload, and neither is inside the hidden offline sentence only.
+    expect(frame.match(/class="vb__retry"/g)).toHaveLength(2);
   });
 
   it('reads the same theme preference the ThemeProvider writes', () => {

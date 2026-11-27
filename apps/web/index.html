@@ -167,8 +167,10 @@
       .vb__loading {
         display: flex;
         flex: 1;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
+        gap: 0;
       }
       .vb__loading[hidden] {
         display: none;
@@ -207,9 +209,23 @@
         white-space: nowrap;
         border: 0;
       }
-      /* The page is a network application: without a connection the bundle never
-         arrives. Saying so, with a way to try again, beats a word that spins
-         forever. */
+      /* Two different failures, said differently. No connection is a fact worth
+         naming; a slow one is not a missing connection and must not be called
+         one. Both offer the same single way forward. */
+      .vb__slow {
+        margin: 0 auto 0;
+        max-inline-size: 34ch;
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--vb-muted);
+        text-align: center;
+      }
+      .vb__slow[hidden] {
+        display: none;
+      }
+      .vb__loading .vb__slow {
+        margin-block-start: 14px;
+      }
       .vb__offline {
         margin: 0;
         max-inline-size: 34ch;
@@ -332,6 +348,10 @@
                 <circle class="vb__arc" cx="12" cy="12" r="9"></circle>
               </svg>
               <span class="vb__sr">Loading Veltravia AI</span>
+              <p class="vb__slow" hidden>
+                This is taking longer than usual.
+                <button class="vb__retry" type="button">Try again</button>
+              </p>
             </div>
             <p class="vb__offline" role="alert" hidden>
               Veltravia AI needs a connection to load.
@@ -346,14 +366,24 @@
       /*
         The connection is part of loading. The bundle, the runtime configuration
         and the first API answer all arrive over the network, so a page with no
-        connection would otherwise show "Thinking" forever. This says what is
-        actually wrong and offers one way forward.
+        connection would otherwise turn its ring forever. Two failures, said
+        differently: no connection is a fact worth naming, a slow one is not a
+        missing connection and must not be called one. Both offer the same one
+        way forward.
       */
       (function () {
         var GRACE_MS = 10000;
         var shown = false;
         function booting() {
           return document.querySelector('[data-boot]') !== null;
+        }
+        function showSlow() {
+          if (shown || !booting()) return;
+          var slow = document.querySelector('.vb__slow');
+          if (slow === null) return;
+          shown = true;
+          // The ring stays: it is still loading, only slower than usual.
+          slow.hidden = false;
         }
         function showOffline() {
           if (shown || !booting()) return;
@@ -367,8 +397,10 @@
         function retry() {
           window.location.reload();
         }
-        var button = document.querySelector('.vb__retry');
-        if (button !== null) button.addEventListener('click', retry);
+        var buttons = document.querySelectorAll('.vb__retry');
+        for (var i = 0; i < buttons.length; i += 1) {
+          buttons[i].addEventListener('click', retry);
+        }
         window.addEventListener('offline', showOffline);
         window.addEventListener('online', function () {
           if (shown && booting()) retry();
@@ -376,7 +408,12 @@
         if (navigator.onLine === false) {
           showOffline();
         } else {
-          window.setTimeout(showOffline, GRACE_MS);
+          window.setTimeout(function () {
+            // Still nothing after ten seconds: say that, and only call it a
+            // connection problem when the browser actually reports one.
+            if (navigator.onLine === false) showOffline();
+            else showSlow();
+          }, GRACE_MS);
         }
       })();
     </script>
