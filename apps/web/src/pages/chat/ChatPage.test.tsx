@@ -212,6 +212,27 @@ describe('the chat landing page', () => {
     expect(container.querySelector('.v-chat__thread .v-chat__thinking')).not.toBeNull();
   });
 
+  it('holds the thinking row for a beat instead of blinking it out', async () => {
+    // Data that arrives well after the row has appeared.
+    let resolve!: (value: unknown) => void;
+    getCapabilities.mockReturnValue(
+      new Promise((settle) => {
+        resolve = settle;
+      }),
+    );
+    const { container } = renderPage();
+    await waitFor(() => expect(container.querySelector('.v-chat__thinking')).not.toBeNull(), {
+      timeout: 1500,
+    });
+    resolve(capabilities(false));
+    // The row does not disappear the instant the data lands.
+    await new Promise((r) => setTimeout(r, 200));
+    expect(container.querySelector('.v-chat__thinking')).not.toBeNull();
+    // And it does go, leaving the real screen behind it.
+    expect(await screen.findByRole('heading', { level: 1 })).toBeDefined();
+    expect(container.querySelector('.v-chat__thinking')).toBeNull();
+  });
+
   it('shows the screen when the provider state cannot be read', async () => {
     // A refused read is not a reason to wait forever: the landing comes up and
     // the chip reports what it knows.

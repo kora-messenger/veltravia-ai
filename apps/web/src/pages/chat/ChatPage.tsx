@@ -19,6 +19,17 @@ const DISMISSED_KEY = 'veltravia.chat.dismissed-suggestions';
  */
 const WAIT_BEFORE_THINKING_MS = 120;
 
+/**
+ * How long the thinking row stays once it has appeared.
+ *
+ * The reference holds its row for as long as its data takes, which on a phone is
+ * seconds. Here the same data can arrive in under a second, and a row that comes
+ * and goes inside one breath reads as a flicker rather than as "this is
+ * happening". The row is not padded to a made-up duration: it is only kept from
+ * blinking out the instant it was drawn.
+ */
+const THINKING_MIN_VISIBLE_MS = 900;
+
 function readDismissed(): readonly string[] {
   try {
     const raw = window.sessionStorage.getItem(DISMISSED_KEY);
@@ -94,12 +105,30 @@ export function ChatPage() {
    */
   const waiting = profile.loading || !session.chat.capabilitiesSettled;
   const [showWaiting, setShowWaiting] = useState(false);
+  // When the row was drawn, so it can be held for one beat and no longer.
+  const shownAt = useRef<number | null>(null);
   useEffect(() => {
-    if (!waiting) {
+    if (waiting) {
+      const timer = window.setTimeout(() => {
+        shownAt.current = Date.now();
+        setShowWaiting(true);
+      }, WAIT_BEFORE_THINKING_MS);
+      return () => window.clearTimeout(timer);
+    }
+    if (shownAt.current === null) {
       setShowWaiting(false);
       return;
     }
-    const timer = window.setTimeout(() => setShowWaiting(true), WAIT_BEFORE_THINKING_MS);
+    const remaining = THINKING_MIN_VISIBLE_MS - (Date.now() - shownAt.current);
+    if (remaining <= 0) {
+      shownAt.current = null;
+      setShowWaiting(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      shownAt.current = null;
+      setShowWaiting(false);
+    }, remaining);
     return () => window.clearTimeout(timer);
   }, [waiting]);
 
@@ -151,19 +180,16 @@ export function ChatPage() {
             onRetry={session.retry}
             onContinue={session.chat.continueAnswer}
           />
-        ) : waiting ? (
-          // Nothing of the landing until its own data is here: a greeting that
-          // appears and is replaced a moment later reads as a glitch. Once the
-          // wait has lasted longer than a blink, it says what it is doing.
-          showWaiting ? (
-            <div className="v-chat__thread">
-              <p className="v-chat__thinking">
-                <Spinner size="sm" aria-label="Loading the assistant" />
-                <span>Thinking</span>
-              </p>
-            </div>
-          ) : null
-        ) : app ? (
+        ) : showWaiting ? (
+          // Drawn once the wait has lasted longer than a blink, and held for a
+          // beat after it ends so it does not vanish inside one frame.
+          <div className="v-chat__thread">
+            <p className="v-chat__thinking">
+              <Spinner size="sm" aria-label="Loading the assistant" />
+              <span>Thinking</span>
+            </p>
+          </div>
+        ) : waiting ? null : app ? ( // appears and is replaced a moment later reads as a glitch. // Nothing of the landing until its own data is here: a greeting that
           <MobileLanding
             suggestions={visible}
             onDismiss={dismiss}

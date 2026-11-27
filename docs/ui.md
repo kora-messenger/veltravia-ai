@@ -1086,6 +1086,13 @@ the real screen. Under 120ms nothing is claimed: the landing would only flash, s
 what a fast load shows. The landing and the ways in wait for that same data, so they never appear
 and then step aside.
 
+Once drawn, the row is held for 900ms before the screen replaces it. The reference holds its row for
+as long as its data takes, which on a phone is seconds; here the same data can land in 300ms, and a
+row that appears and vanishes inside one breath reads as a flicker rather than as "this is
+happening". The hold is a floor, never a pad: nothing waits for a made-up duration, the row is only
+kept from blinking out the instant it was drawn. Measured with the first data held 400ms: empty at
+0.08s, row at 0.27s, landing at 1.20s.
+
 The wait ends when the read _settles_, not when it succeeds. `useChat` reports
 `capabilitiesSettled` from a `finally`, so a refused or unreachable provider ends the wait and the
 landing comes up with the chip saying what it knows. Without that, a failed read would leave the
