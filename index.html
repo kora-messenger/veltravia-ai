@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content"
+    />
+    <title>Veltravia AI</title>
+    <link rel="icon" href="/brand/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/brand/veltravia-logo-32.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/brand/veltravia-logo-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/brand/veltravia-logo-180.png" />
+    <meta name="theme-color" content="#05060a" />
+    <!--
+      First paint. The page used to be empty until the bundle and runtime-config.json
+      had both arrived (4s+ on a throttled phone), so a visitor saw a blank screen where
+      Base44 draws its frame straight away. This block paints the application's own
+      frame (top bar, navigation column on a wide screen, the message box) with quiet
+      placeholder bars, and React replaces it when it mounts.
+
+      Rules it follows:
+      - It is static markup. It carries no data, no account, no conversation and no
+        number, so nothing here can ever be mistaken for live content.
+      - It is hidden from assistive technology and marked busy; the real page takes over
+        its live region as soon as it mounts.
+      - Its colours repeat the theme tokens (tokens.css) because that file is not loaded
+        yet. boot-shell.test.ts fails the build if the two drift apart.
+      - The theme script below only reads the same preference ThemeProvider reads, so the
+        frame is already dark for a dark-mode visitor instead of flashing white.
+    -->
+    <script>
+      (function () {
+        try {
+          var stored = window.localStorage.getItem('veltravia.theme-preference');
+          var dark =
+            stored === 'dark' ||
+            (stored !== 'light' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+        } catch (e) {
+          /* A blocked storage only means the system preference decides. */
+        }
+      })();
+    </script>
+    <style data-boot>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+      body {
+        background: #f8f6f4;
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          'Helvetica Neue',
+          Arial,
+          sans-serif;
+      }
+      [data-theme='dark'] body {
+        background: #100f0e;
+      }
+      .vb {
+        --vb-bg: #faf9fc;
+        --vb-surface: #ffffff;
+        --vb-drawer: #f8f6f4;
+        --vb-line: #e7e2dd;
+        --vb-bone-a: #f3f1ef;
+        --vb-bone-b: #e9e5df;
+        /* The message box is a white card now, not the grey field it was. */
+        --vb-box: #ffffff;
+        /* --v-text-muted (--v-neutral-600) and --v-primary (--v-brand-600). */
+        --vb-muted: #5f5852;
+        --vb-accent: #5a4bd3;
+        --vb-track: #d5d0c9;
+        display: flex;
+        min-height: 100dvh;
+        background: var(--vb-bg);
+      }
+      [data-theme='dark'] .vb {
+        --vb-bg: #141312;
+        --vb-surface: #171512;
+        --vb-drawer: #171512;
+        --vb-line: #2a2828;
+        --vb-bone-a: #1f1d1a;
+        --vb-bone-b: #2a2828;
+        --vb-box: #171512;
+        --vb-muted: #a9a29b;
+        --vb-accent: #8d7fe9;
+        --vb-track: #3b3835;
+      }
+      .vb__nav {
+        display: none;
+        flex: none;
+        flex-direction: column;
+        inline-size: 83%;
+        max-inline-size: 300px;
+        block-size: 100dvh;
+        background: var(--vb-drawer);
+        border-inline-end: 1px solid var(--vb-line);
+      }
+      .vb__nav-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-block-size: 47px;
+        padding: 4px 24px 4px;
+        border-block-end: 1px solid var(--vb-line);
+        box-sizing: border-box;
+      }
+      .vb__nav-head img {
+        inline-size: 22px;
+        block-size: 22px;
+      }
+      .vb__rows {
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+        padding: 8px 20px;
+      }
+      .vb__row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-block-size: 41px;
+      }
+      .vb__main {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-inline-size: 0;
+      }
+      .vb__bar {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        block-size: 56px;
+        flex: none;
+        padding: 0 14px 0 12px;
+        box-sizing: border-box;
+        background: var(--vb-surface);
+        border-block-end: 1px solid var(--vb-line);
+      }
+      .vb__bar img {
+        inline-size: 22px;
+        block-size: 22px;
+      }
+      .vb__body {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        padding: 32px 16px 24px;
+      }
+      .vb__thread {
+        max-inline-size: 720px;
+        margin: 0 auto;
+      }
+      /* The page's own loading mark: the same ring the app draws in its thinking
+         row (24 unit box, radius 9, stroke 3, a 42 long dash turned a quarter
+         back), in the same brand colour and at the same 0.9s per turn, so the
+         hand-off from this frame to the app is one continuous mark. It is the
+         only thing on the page: no agent mark, no avatar, no words. */
+      .vb__loading {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0;
+      }
+      .vb__loading[hidden] {
+        display: none;
+      }
+      .vb__spinner {
+        inline-size: 20px;
+        block-size: 20px;
+        animation: vb-spin 0.9s linear infinite;
+      }
+      .vb__spinner circle {
+        fill: none;
+        stroke-width: 3;
+      }
+      .vb__spinner .vb__track {
+        stroke: var(--vb-track);
+      }
+      .vb__spinner .vb__arc {
+        stroke: var(--vb-accent);
+        stroke-dasharray: 42;
+        stroke-dashoffset: 28;
+        stroke-linecap: round;
+      }
+      @keyframes vb-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .vb__sr {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        border: 0;
+      }
+      /* Two different failures, said differently. No connection is a fact worth
+         naming; a slow one is not a missing connection and must not be called
+         one. Both offer the same single way forward. */
+      .vb__slow {
+        margin: 0 auto 0;
+        max-inline-size: 34ch;
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--vb-muted);
+        text-align: center;
+      }
+      .vb__slow[hidden] {
+        display: none;
+      }
+      .vb__loading .vb__slow {
+        margin-block-start: 14px;
+      }
+      .vb__offline {
+        margin: 0;
+        max-inline-size: 34ch;
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--vb-muted);
+      }
+      .vb__offline[hidden] {
+        display: none;
+      }
+      .vb__retry {
+        display: inline;
+        margin: 0 0 0 2px;
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        color: var(--vb-accent);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        cursor: pointer;
+      }
+      .vb__foot {
+        padding: 0 8px 12px;
+      }
+      .vb__box {
+        box-sizing: border-box;
+        max-inline-size: 720px;
+        margin: 0 auto;
+        block-size: 100px;
+        padding: 16px 12px 8px;
+        border: 1px solid var(--vb-line);
+        border-radius: 16px;
+        background: var(--vb-box);
+      }
+      .vb__bone {
+        display: block;
+        border-radius: 6px;
+        background: var(--vb-bone-b);
+        animation: vb-breathe 2s ease-in-out infinite;
+      }
+      @keyframes vb-breathe {
+        0%,
+        20% {
+          background-color: var(--vb-bone-a);
+        }
+        60%,
+        80% {
+          background-color: var(--vb-bone-b);
+        }
+        100% {
+          background-color: var(--vb-bone-a);
+        }
+      }
+      @media (min-width: 901px) {
+        .vb__nav {
+          display: flex;
+        }
+      }
+      /* The chat scroll uses the same narrower gutter under 560px. */
+      @media (max-width: 560px) {
+        .vb__body {
+          padding: 16px 12px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .vb__bone {
+          animation: none;
+        }
+        .vb__spinner {
+          animation: none;
+        }
+      }
+    </style>
+    <script type="module" crossorigin src="/assets/index-CEBKNu1D.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-Dz0wu-4Y.css">
+  </head>
+  <body>
+    <div id="root">
+      <div class="vb" data-boot aria-hidden="true">
+        <aside class="vb__nav">
+          <div class="vb__nav-head">
+            <img src="/brand/veltravia-logo-48.png" alt="" width="22" height="22" />
+            <span class="vb__bone" style="inline-size: 108px; block-size: 20px"></span>
+          </div>
+          <div class="vb__rows">
+            <div class="vb__row">
+              <span class="vb__bone" style="inline-size: 16px; block-size: 16px"></span
+              ><span class="vb__bone" style="inline-size: 120px; block-size: 14px"></span>
+            </div>
+            <div class="vb__row">
+              <span class="vb__bone" style="inline-size: 16px; block-size: 16px"></span
+              ><span class="vb__bone" style="inline-size: 92px; block-size: 14px"></span>
+            </div>
+            <div class="vb__row">
+              <span class="vb__bone" style="inline-size: 16px; block-size: 16px"></span
+              ><span class="vb__bone" style="inline-size: 104px; block-size: 14px"></span>
+            </div>
+            <div class="vb__row">
+              <span class="vb__bone" style="inline-size: 16px; block-size: 16px"></span
+              ><span class="vb__bone" style="inline-size: 80px; block-size: 14px"></span>
+            </div>
+            <div class="vb__row">
+              <span class="vb__bone" style="inline-size: 16px; block-size: 16px"></span
+              ><span class="vb__bone" style="inline-size: 112px; block-size: 14px"></span>
+            </div>
+            <div class="vb__row">
+              <span class="vb__bone" style="inline-size: 16px; block-size: 16px"></span
+              ><span class="vb__bone" style="inline-size: 64px; block-size: 14px"></span>
+            </div>
+          </div>
+        </aside>
+        <div class="vb__main">
+          <div class="vb__bar">
+            <img src="/brand/veltravia-logo-48.png" alt="" width="22" height="22" />
+            <span class="vb__bone" style="inline-size: 120px; block-size: 18px"></span>
+          </div>
+          <div class="vb__body">
+            <div class="vb__loading" role="status" aria-live="polite" aria-busy="true">
+              <svg class="vb__spinner" viewBox="0 0 24 24" aria-hidden="true">
+                <circle class="vb__track" cx="12" cy="12" r="9"></circle>
+                <circle class="vb__arc" cx="12" cy="12" r="9"></circle>
+              </svg>
+              <span class="vb__sr">Loading Veltravia AI</span>
+              <p class="vb__slow" hidden>
+                This is taking longer than usual.
+                <button class="vb__retry" type="button">Try again</button>
+              </p>
+            </div>
+            <p class="vb__offline" role="alert" hidden>
+              Veltravia AI needs a connection to load.
+              <button class="vb__retry" type="button">Try again</button>
+            </p>
+          </div>
+          <div class="vb__foot"><div class="vb__box"></div></div>
+        </div>
+      </div>
+    </div>
+    <script>
+      /*
+        The connection is part of loading. The bundle, the runtime configuration
+        and the first API answer all arrive over the network, so a page with no
+        connection would otherwise turn its ring forever. Two failures, said
+        differently: no connection is a fact worth naming, a slow one is not a
+        missing connection and must not be called one. Both offer the same one
+        way forward.
+      */
+      (function () {
+        var GRACE_MS = 10000;
+        var shown = false;
+        function booting() {
+          return document.querySelector('[data-boot]') !== null;
+        }
+        function showSlow() {
+          if (shown || !booting()) return;
+          var slow = document.querySelector('.vb__slow');
+          if (slow === null) return;
+          shown = true;
+          // The ring stays: it is still loading, only slower than usual.
+          slow.hidden = false;
+        }
+        function showOffline() {
+          if (shown || !booting()) return;
+          var loading = document.querySelector('.vb__loading');
+          var offline = document.querySelector('.vb__offline');
+          if (loading === null || offline === null) return;
+          shown = true;
+          loading.hidden = true;
+          offline.hidden = false;
+        }
+        function retry() {
+          window.location.reload();
+        }
+        var buttons = document.querySelectorAll('.vb__retry');
+        for (var i = 0; i < buttons.length; i += 1) {
+          buttons[i].addEventListener('click', retry);
+        }
+        window.addEventListener('offline', showOffline);
+        window.addEventListener('online', function () {
+          if (shown && booting()) retry();
+        });
+        if (navigator.onLine === false) {
+          showOffline();
+        } else {
+          window.setTimeout(function () {
+            // Still nothing after ten seconds: say that, and only call it a
+            // connection problem when the browser actually reports one.
+            if (navigator.onLine === false) showOffline();
+            else showSlow();
+          }, GRACE_MS);
+        }
+      })();
+    </script>
+  </body>
+</html>
