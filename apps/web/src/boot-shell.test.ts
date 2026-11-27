@@ -10,9 +10,9 @@ import { describe, expect, it } from 'vitest';
  * (other colours, another storage key, a bar of different height) would flash and
  * jump when React replaces it, so the numbers it repeats are checked here.
  *
- * The frame's content is a loading state, not a picture of the app: it says it is
- * thinking, in the same words and type as the chat's own thinking row, and it
- * says so plainly when the connection it needs is missing.
+ * The frame's content is a loading state, not a picture of the app: the same ring
+ * the chat turns while it thinks, drawn on its own with no words and no mark, and
+ * a plain sentence when the connection it needs is missing.
  */
 
 const read = (relative: string) => readFileSync(resolve(__dirname, relative), 'utf8');
@@ -31,10 +31,9 @@ function frameStyles(): string {
   return html.slice(html.indexOf('<style data-boot>'), html.indexOf('</style>'));
 }
 
-/** What a person (or a screen reader) reads, with tags and the dot spans removed. */
+/** What a person (or a screen reader) reads, with the tags removed. */
 function plainText(markup: string): string {
   return markup
-    .replace(/<i>\.<\/i>/g, '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -44,6 +43,12 @@ function block(source: string, selector: string): string {
   const start = source.indexOf(selector);
   expect(start, `${selector} not found`).toBeGreaterThan(-1);
   return source.slice(start, source.indexOf('}', start));
+}
+
+/** One element's markup, by its class, so a test never has to guess at offsets. */
+function element(markup: string, tag: string, className: string): string {
+  const match = new RegExp(`<${tag} class="${className}"[\\s\\S]*?</${tag}>`).exec(markup);
+  return match?.[0] ?? '';
 }
 
 describe('the first-paint frame', () => {
@@ -56,41 +61,71 @@ describe('the first-paint frame', () => {
     expect(frame).toBeLessThan(script);
   });
 
-  it('says it is thinking, and nothing else', () => {
+  it('shows one spinner and no words', () => {
     const frame = frameMarkup();
-    const row = /<p class="vb__thinking"[\s\S]*?<\/p>/.exec(frame)?.[0] ?? '';
-    // Three animated periods, and the word on its own for a screen reader.
-    expect(row.match(/<i>\.<\/i>/g)).toHaveLength(3);
-    expect(plainText(row)).toBe('Thinking');
-    // A live status, so the wait is announced instead of an empty page.
-    expect(row).toContain('role="status"');
-    expect(row).toContain('aria-live="polite"');
-    expect(row).toContain('aria-busy="true"');
-    // Nothing here may be read as an answer, an account, a balance or a name.
-    expect(plainText(frame)).toBe('Thinking Veltravia AI needs a connection to load. Try again');
+    const svg = element(frame, 'svg', 'vb__spinner');
+    expect(svg).toContain('viewBox="0 0 24 24"');
+    expect(svg.match(/<circle/g)).toHaveLength(2);
+    expect(svg).toContain('r="9"');
+    // Decorative: the words beside it carry the meaning for a screen reader.
+    expect(svg).toContain('aria-hidden="true"');
+    // Nothing readable on the page. The label is clipped, not shown.
+    expect(plainText(frame)).toBe(
+      'Loading Veltravia AI Veltravia AI needs a connection to load. Try again',
+    );
+    expect(element(frame, 'span', 'vb__sr')).toBe(
+      '<span class="vb__sr">Loading Veltravia AI</span>',
+    );
+    expect(frameStyles()).toContain('.vb__sr {');
   });
 
-  it('puts no agent mark or avatar beside the words', () => {
-    const row = /<p class="vb__thinking"[\s\S]*?<\/p>/.exec(frameMarkup())?.[0] ?? '';
-    // The reference's blue eye mark is deliberately absent: the wait is the
-    // words alone, not a brand per turn.
-    expect(row).not.toContain('<img');
-    expect(row).not.toContain('<svg');
-    expect(row).not.toMatch(/avatar|brand/i);
+  it('announces the wait instead of an empty page', () => {
+    const loading = element(frameMarkup(), 'div', 'vb__loading');
+    expect(loading).toContain('role="status"');
+    expect(loading).toContain('aria-live="polite"');
+    expect(loading).toContain('aria-busy="true"');
+    expect(loading).toContain('Loading Veltravia AI');
   });
 
-  it('matches the chat thinking row it stands in for', () => {
+  it('puts no agent mark or avatar beside the spinner', () => {
+    const frame = frameMarkup();
+    const loading = element(frame, 'div', 'vb__loading');
+    // The reference's blue eye mark is deliberately absent: the wait is the ring
+    // alone, not a brand per turn.
+    expect(loading).not.toContain('<img');
+    expect(loading).not.toMatch(/avatar|brand/i);
+    // And no second loading treatment left behind from the words-only version.
+    expect(frame).not.toContain('vb__thinking');
+    expect(frame).not.toContain('vb__dots');
+  });
+
+  it("turns the app's own ring, at the app's own speed", () => {
+    const styles = frameStyles();
+    const spinner = read('./components/ui/Spinner.tsx');
+    const ui = read('./components/ui/ui.css');
+
+    // Same geometry as the component the chat draws.
+    expect(spinner).toContain('const STROKE_WIDTH = 3');
+    expect(spinner).toContain('r={12 - STROKE_WIDTH}');
+    expect(spinner).toContain('strokeDasharray="42"');
+    expect(spinner).toContain('strokeDashoffset="28"');
+    expect(styles).toMatch(/\.vb__spinner circle\s*{[^}]*stroke-width:\s*3/);
+    expect(styles).toMatch(/\.vb__spinner \.vb__arc\s*{[^}]*stroke-dasharray:\s*42/);
+    expect(styles).toMatch(/\.vb__spinner \.vb__arc\s*{[^}]*stroke-dashoffset:\s*28/);
+
+    // And the same turn: 0.9s linear, forever.
+    expect(ui).toMatch(/\.v-spinner\s*{[^}]*animation:\s*v-spin 0\.9s linear infinite/);
+    expect(styles).toMatch(/\.vb__spinner\s*{[^}]*animation:\s*vb-spin 0\.9s linear infinite/);
+    expect(styles).toMatch(/@keyframes vb-spin\s*{\s*to\s*{\s*transform:\s*rotate\(360deg\)/);
+
+    // 20px: the component's medium box.
+    expect(spinner).toContain('md: 20');
+    expect(styles).toMatch(/\.vb__spinner\s*{[^}]*inline-size:\s*20px/);
+  });
+
+  it("stands in the chat's own column", () => {
     const chat = read('./pages/chat/chat.css');
     const styles = frameStyles();
-    const row = block(chat, '.v-chat__thinking {');
-
-    // 14px muted text, one line, no card: the same row the thread draws.
-    expect(row).toContain('font-size: var(--v-text-md)');
-    expect(row).toContain('color: var(--v-text-muted)');
-    expect(tokens).toContain('--v-text-md: 0.875rem');
-    expect(styles).toMatch(/\.vb__thinking\s*{[^}]*font-size:\s*14px/);
-    expect(styles).toMatch(/\.vb__thinking\s*{[^}]*color:\s*var\(--vb-muted\)/);
-
     // The thread's gutter: 32/16/24 with a 720px column, 16/12 on a phone.
     expect(block(chat, '.v-chat__scroll {')).toContain(
       'padding: var(--v-space-6) var(--v-space-4) var(--v-space-5)',
@@ -99,6 +134,13 @@ describe('the first-paint frame', () => {
     expect(styles).toMatch(/\.vb__body\s*{[^}]*padding:\s*32px 16px 24px/);
     expect(styles).toMatch(/max-width: 560px\)\s*{\s*\.vb__body\s*{[^}]*padding:\s*16px 12px/);
     expect(styles).toMatch(/\.vb__thread\s*{[^}]*max-inline-size:\s*720px/);
+    // The ring sits in the middle of the empty content area, not pinned under
+    // the top bar: the body is the column and the loading block fills it.
+    expect(styles).toMatch(/\.vb__body\s*{[^}]*display:\s*flex/);
+    expect(styles).toMatch(/\.vb__body\s*{[^}]*flex-direction:\s*column/);
+    expect(styles).toMatch(/\.vb__loading\s*{[^}]*flex:\s*1/);
+    expect(styles).toMatch(/\.vb__loading\s*{[^}]*align-items:\s*center/);
+    expect(styles).toMatch(/\.vb__loading\s*{[^}]*justify-content:\s*center/);
     expect(block(chat, '.v-chat__thread {')).toContain('max-width: 720px');
   });
 
@@ -108,16 +150,21 @@ describe('the first-paint frame', () => {
     expect(tokens).toContain('--v-text-muted: #a9a29b');
     expect(tokens).toContain('--v-brand-600: #5a4bd3');
     expect(tokens).toContain('--v-brand-400: #8d7fe9');
-    expect(styles).toContain('--vb-muted: #5f5852');
-    expect(styles).toContain('--vb-muted: #a9a29b');
+    expect(tokens).toContain('--v-neutral-300: #d5d0c9');
+    expect(tokens).toContain('--v-border-strong: #3b3835');
+    // The arc is the brand colour, the track the hairline the app's ring uses.
     expect(styles).toContain('--vb-accent: #5a4bd3');
     expect(styles).toContain('--vb-accent: #8d7fe9');
+    expect(styles).toContain('--vb-track: #d5d0c9');
+    expect(styles).toContain('--vb-track: #3b3835');
+    expect(styles).toMatch(/\.vb__spinner \.vb__arc\s*{[^}]*stroke:\s*var\(--vb-accent\)/);
+    expect(styles).toMatch(/\.vb__spinner \.vb__track\s*{[^}]*stroke:\s*var\(--vb-track\)/);
   });
 
   it('names the connection it needs, and offers one way forward', () => {
     const frame = frameMarkup();
     const styles = frameStyles();
-    const offline = frame.slice(frame.indexOf('class="vb__offline"'));
+    const offline = element(frame, 'p', 'vb__offline');
     expect(offline).toContain('needs a connection to load');
     expect(offline).toContain('role="alert"');
     // Hidden until something actually went wrong, then swapped for the wait.
@@ -129,7 +176,7 @@ describe('the first-paint frame', () => {
     expect(html).toContain("addEventListener('online'");
     expect(html).toMatch(/GRACE_MS = \d+/);
     // The two states never show at once.
-    expect(styles).toMatch(/\.vb__thinking\[hidden\]\s*{[^}]*display:\s*none/);
+    expect(styles).toMatch(/\.vb__loading\[hidden\]\s*{[^}]*display:\s*none/);
     expect(styles).toMatch(/\.vb__offline\[hidden\]\s*{[^}]*display:\s*none/);
   });
 
@@ -200,9 +247,9 @@ describe('the first-paint frame', () => {
     expect(styles).toMatch(
       /prefers-reduced-motion: reduce\)\s*{[^}]*\.vb__bone\s*{[^}]*animation:\s*none/,
     );
-    // The dots settle into a plain ellipsis rather than pulsing.
+    // The ring holds still rather than turning forever.
     expect(styles).toMatch(
-      /prefers-reduced-motion: reduce\)[\s\S]*?\.vb__dots i\s*{[^}]*animation:\s*none/,
+      /prefers-reduced-motion: reduce\)[\s\S]*?\.vb__spinner\s*{[^}]*animation:\s*none/,
     );
   });
 });

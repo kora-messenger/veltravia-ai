@@ -192,6 +192,13 @@ export interface UseChatResult {
   readonly messages: readonly ChatMessage[];
   readonly busy: boolean;
   readonly capabilities: ReasoningCapabilities | null;
+  /**
+   * True once the provider state has been read, successfully or not. The chat
+   * surface waits on this rather than on `capabilities` alone: a refused read
+   * must end the wait and show the screen, not leave it waiting forever for
+   * an answer that is not coming.
+   */
+  readonly capabilitiesSettled: boolean;
   /** Models this account can pin; empty until the list arrives. */
   readonly models: readonly AvailableModel[];
   /** Re-reads provider state and the model list, after a choice. */
@@ -216,6 +223,7 @@ export function useChat(): UseChatResult {
   const [messages, setMessages] = useState<readonly ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const [capabilities, setCapabilities] = useState<ReasoningCapabilities | null>(null);
+  const [capabilitiesSettled, setCapabilitiesSettled] = useState(false);
   // The picker's list is separate from capabilities: it is bigger and changes
   // far less often, so it is fetched once and refetched after a choice.
   const [models, setModels] = useState<readonly AvailableModel[]>([]);
@@ -240,7 +248,10 @@ export function useChat(): UseChatResult {
   const loadCapabilities = useCallback(() => {
     getCapabilities()
       .then((result) => setCapabilities(readCapabilities(result)))
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (mounted.current) setCapabilitiesSettled(true);
+      });
     getModelPicker()
       .then((result) => setModels(result.models))
       .catch(() => undefined);
@@ -650,6 +661,7 @@ export function useChat(): UseChatResult {
     messages,
     busy,
     capabilities,
+    capabilitiesSettled,
     models,
     refreshCapabilities: loadCapabilities,
     send,

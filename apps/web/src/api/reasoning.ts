@@ -229,8 +229,15 @@ export interface ReasoningUsageRecord {
   readonly createdAt: string;
 }
 
+/**
+ * The provider state is read before the chat surface is drawn, so a request
+ * that is accepted and then dropped must not hold the screen: it gives up on
+ * its own and the surface comes up with what it knows.
+ */
+const CAPABILITIES_TIMEOUT_MS = 10_000;
+
 export async function getCapabilities(): Promise<ReasoningCapabilities> {
-  return apiRequest<ReasoningCapabilities>(base);
+  return apiRequest<ReasoningCapabilities>(base, { timeoutMs: CAPABILITIES_TIMEOUT_MS });
 }
 
 export async function startRun(input: {

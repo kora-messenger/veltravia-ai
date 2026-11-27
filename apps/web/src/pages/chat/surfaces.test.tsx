@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ToastProvider } from '../../components/ui';
 
 /**
@@ -54,6 +54,21 @@ const renderPage = () =>
     </ToastProvider>,
   );
 
+/**
+ * Renders and waits for the landing to arrive.
+ *
+ * The landing waits for the chat's own data (the assistant's name and the
+ * provider state), so nothing of it is on screen at the first commit: it is
+ * found, never assumed. Both arrangements are covered by one wait.
+ */
+const renderLanding = async () => {
+  const view = renderPage();
+  await waitFor(() => {
+    expect(document.querySelector('.v-chat__hero, .v-chat__app')).not.toBeNull();
+  });
+  return view;
+};
+
 /** Pretends the bundle is running inside the packaged Android application. */
 const runAsPackagedApp = () => {
   (window as unknown as { Capacitor?: { isNativePlatform: () => boolean } }).Capacitor = {
@@ -77,8 +92,8 @@ afterEach(() => {
 });
 
 describe('the website layout', () => {
-  it('centres a greeting behind the mark, with the ways in stacked above the type box', () => {
-    renderPage();
+  it('centres a greeting behind the mark, with the ways in stacked above the type box', async () => {
+    await renderLanding();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Hey there');
     // The ways in are two stacked lines in the footer, not chips and not hero text.
     const tips = document.querySelector('.v-chat__tips');
@@ -100,8 +115,8 @@ describe('the website layout', () => {
     expect(screen.getAllByRole('button', { name: /^Dismiss suggestion/ })).toHaveLength(2);
   });
 
-  it('lets a tip be dismissed, and keeps the other', () => {
-    renderPage();
+  it('lets a tip be dismissed, and keeps the other', async () => {
+    await renderLanding();
     fireEvent.click(
       screen.getByRole('button', { name: /Dismiss suggestion: Ask questions about your own/ }),
     );
@@ -113,8 +128,8 @@ describe('the website layout', () => {
     expect(document.querySelector('.v-chat__tips')).toBeNull();
   });
 
-  it('keeps each tip a real destination', () => {
-    renderPage();
+  it('keeps each tip a real destination', async () => {
+    await renderLanding();
     fireEvent.click(screen.getByRole('button', { name: 'Open document intelligence' }));
     expect(window.location.hash).toBe('#/documents');
   });
@@ -126,18 +141,18 @@ describe('the website layout', () => {
 });
 
 describe('the packaged app layout', () => {
-  it('drops the hero greeting for the phone arrangement', () => {
+  it('drops the hero greeting for the phone arrangement', async () => {
     runAsPackagedApp();
-    renderPage();
+    await renderLanding();
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
     expect(screen.queryByText(/Hey there/)).toBeNull();
     expect(screen.getByText(/Let your agent send and manage emails/)).toBeDefined();
     expect(screen.getByText(/Ask questions about your own documents/)).toBeDefined();
   });
 
-  it('offers the new-conversation circle the reference has', () => {
+  it('offers the new-conversation circle the reference has', async () => {
     runAsPackagedApp();
-    renderPage();
+    await renderLanding();
     expect(screen.getByRole('button', { name: 'Start a new conversation' })).toBeDefined();
   });
 
@@ -150,17 +165,17 @@ describe('the packaged app layout', () => {
     expect(screen.getByRole('button', { name: 'Send message' })).toBeDefined();
   });
 
-  it('lets a suggestion start a real navigation on the shared engine', () => {
+  it('lets a suggestion start a real navigation on the shared engine', async () => {
     runAsPackagedApp();
-    renderPage();
+    await renderLanding();
     fireEvent.click(screen.getByRole('button', { name: 'Open document intelligence' }));
     // Navigation is the whole action: the hash carries the destination.
     expect(window.location.hash).toBe('#/documents');
   });
 
-  it('draws its own rows, and no website chips', () => {
+  it('draws its own rows, and no website chips', async () => {
     runAsPackagedApp();
-    renderPage();
+    await renderLanding();
     expect(document.querySelectorAll('.v-chat__suggestion-icon')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Connect email address' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Open document intelligence' })).toBeDefined();
@@ -168,9 +183,9 @@ describe('the packaged app layout', () => {
     expect(document.querySelector('.v-chat__tips')).toBeNull();
   });
 
-  it('fills the type box from a prompt row without sending it', () => {
+  it('fills the type box from a prompt row without sending it', async () => {
     runAsPackagedApp();
-    renderPage();
+    await renderLanding();
     fireEvent.click(screen.getByRole('button', { name: 'Connect email address' }));
     expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe(
       'Connect a Email address for me so you can send and manage email on my behalf',
@@ -178,9 +193,9 @@ describe('the packaged app layout', () => {
     expect(startRun).not.toHaveBeenCalled();
   });
 
-  it('still dismisses a row and keeps it dismissed', () => {
+  it('still dismisses a row and keeps it dismissed', async () => {
     runAsPackagedApp();
-    renderPage();
+    await renderLanding();
     fireEvent.click(
       screen.getByRole('button', {
         name: 'Dismiss suggestion: Let your agent send and manage emails on your behalf',

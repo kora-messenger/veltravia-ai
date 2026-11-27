@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAgentProfile } from '../../agent/AgentProfileProvider';
+import { Spinner } from '../../components/ui';
 import { isPackagedApp } from '../../config/runtime-config';
 import { ChatComposer } from './ChatComposer';
 import { ChatThread } from './ChatThread';
@@ -11,6 +12,12 @@ import { SUGGESTIONS } from './suggestions';
 import { useChatSession } from './useChatSession';
 
 const DISMISSED_KEY = 'veltravia.chat.dismissed-suggestions';
+
+/**
+ * How long the first load may take before the wait is shown. Under this, the
+ * screen would only flash: the data arrives in the same breath as the paint.
+ */
+const WAIT_BEFORE_THINKING_MS = 120;
 
 function readDismissed(): readonly string[] {
   try {
@@ -75,6 +82,27 @@ export function ChatPage() {
     node.scrollTo({ top: node.scrollHeight, behavior: 'smooth' });
   };
   const profile = useAgentProfile();
+  /**
+   * The chat's own first load, as the reference shows it: the page hands over
+   * from its spinner to a "Thinking" row while the assistant's name and the
+   * provider state are still on their way, then to the real screen.
+   *
+   * The wait is only shown once it has lasted longer than a blink. On a fast
+   * connection the data is already there before the threshold, so the row never
+   * appears and nothing flickers; on a slow one the person sees that something
+   * is happening instead of a screen that looks ready and is not.
+   */
+  const waiting = profile.loading || !session.chat.capabilitiesSettled;
+  const [showWaiting, setShowWaiting] = useState(false);
+  useEffect(() => {
+    if (!waiting) {
+      setShowWaiting(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setShowWaiting(true), WAIT_BEFORE_THINKING_MS);
+    return () => window.clearTimeout(timer);
+  }, [waiting]);
+
   const [dismissed, setDismissed] = useState<readonly string[]>(readDismissed);
   // Bumped whenever a quick prompt is written into the box, so the box can take
   // focus without the page reaching into the composer's DOM.
@@ -89,7 +117,10 @@ export function ChatPage() {
   // sent the thread is the subject, so they step aside instead of sitting under
   // somebody's own words for the rest of the conversation. A new chat clears the
   // thread and brings them back.
-  const showTips = !session.started && visible.length > 0;
+  // The ways in belong to the landing, and the landing waits for the assistant's
+  // own name and provider state: they arrive together, so they never appear for
+  // a moment and then step aside.
+  const showTips = !session.started && !waiting && visible.length > 0;
 
   /** Writes a suggestion's words into the type box. Nothing is sent. */
   const fillPrompt = (prompt: string) => {
@@ -120,6 +151,18 @@ export function ChatPage() {
             onRetry={session.retry}
             onContinue={session.chat.continueAnswer}
           />
+        ) : waiting ? (
+          // Nothing of the landing until its own data is here: a greeting that
+          // appears and is replaced a moment later reads as a glitch. Once the
+          // wait has lasted longer than a blink, it says what it is doing.
+          showWaiting ? (
+            <div className="v-chat__thread">
+              <p className="v-chat__thinking">
+                <Spinner size="sm" aria-label="Loading the assistant" />
+                <span>Thinking</span>
+              </p>
+            </div>
+          ) : null
         ) : app ? (
           <MobileLanding
             suggestions={visible}

@@ -114,7 +114,8 @@ afterEach(() => {
 describe('the chat landing page', () => {
   it('greets without inventing a name and offers real destinations', async () => {
     renderPage();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Hey there');
+    // The landing waits for the chat's own data, so it is found, not assumed.
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toContain('Hey there');
     // The ways in are two lines against the type box: the sentence, then the
     // coloured action that does it.
     expect(
@@ -170,7 +171,8 @@ describe('the chat landing page', () => {
   it('takes the ways in away once a message is sent', async () => {
     startRun.mockResolvedValue(run());
     renderPage();
-    expect(screen.getByRole('button', { name: 'Connect email address' })).toBeDefined();
+    // The tips arrive with the landing, once the chat's data is in.
+    expect(await screen.findByRole('button', { name: 'Connect email address' })).toBeDefined();
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Hello' } });
     // Words in the box are not a conversation: only a sent message clears them.
     expect(screen.getByRole('button', { name: 'Connect email address' })).toBeDefined();
@@ -192,6 +194,31 @@ describe('the chat landing page', () => {
     expect(document.querySelector('.v-chat__tips')).toBeNull();
     fireEvent(window, new CustomEvent('veltravia:new-chat'));
     expect(await screen.findByRole('button', { name: 'Connect email address' })).toBeDefined();
+  });
+
+  it('shows the thinking row when the first load is slow, and not before', async () => {
+    // A capabilities request that never settles: the screen is up, the data is not.
+    getCapabilities.mockReturnValue(new Promise(() => {}));
+    const { container } = renderPage();
+    // Under the threshold the content area is empty rather than a greeting that
+    // would be replaced a moment later, so nothing flashes.
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+    await waitFor(() => expect(container.querySelector('.v-chat__thinking')).not.toBeNull(), {
+      timeout: 2000,
+    });
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+    // The same row the thread draws, in the same column, and nothing else.
+    expect(container.querySelector('.v-chat__thinking')?.textContent).toBe('Thinking');
+    expect(container.querySelector('.v-chat__thread .v-chat__thinking')).not.toBeNull();
+  });
+
+  it('shows the screen when the provider state cannot be read', async () => {
+    // A refused read is not a reason to wait forever: the landing comes up and
+    // the chip reports what it knows.
+    getCapabilities.mockRejectedValue(new Error('refused'));
+    renderPage();
+    expect(await screen.findByRole('heading', { level: 1 })).toBeDefined();
+    expect(document.querySelector('.v-chat__thinking')).toBeNull();
   });
 
   it('says answers are simulated when no provider is connected', async () => {

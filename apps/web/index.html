@@ -76,6 +76,7 @@
         /* --v-text-muted (--v-neutral-600) and --v-primary (--v-brand-600). */
         --vb-muted: #5f5852;
         --vb-accent: #5a4bd3;
+        --vb-track: #d5d0c9;
         display: flex;
         min-height: 100dvh;
         background: var(--vb-bg);
@@ -90,6 +91,7 @@
         --vb-box: #171512;
         --vb-muted: #a9a29b;
         --vb-accent: #8d7fe9;
+        --vb-track: #3b3835;
       }
       .vb__nav {
         display: none;
@@ -148,49 +150,62 @@
         block-size: 22px;
       }
       .vb__body {
+        display: flex;
         flex: 1;
+        flex-direction: column;
         padding: 32px 16px 24px;
       }
       .vb__thread {
         max-inline-size: 720px;
         margin: 0 auto;
       }
-      /* The loading state, measured from the app's own thinking row: 14px, the
-         muted text colour, the thread's gutter, one line. Only the words: no
-         agent mark, no avatar, nothing that could be read as an answer. */
-      .vb__thinking[hidden] {
+      /* The page's own loading mark: the same ring the app draws in its thinking
+         row (24 unit box, radius 9, stroke 3, a 42 long dash turned a quarter
+         back), in the same brand colour and at the same 0.9s per turn, so the
+         hand-off from this frame to the app is one continuous mark. It is the
+         only thing on the page: no agent mark, no avatar, no words. */
+      .vb__loading {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        justify-content: center;
+      }
+      .vb__loading[hidden] {
         display: none;
       }
-      .vb__thinking {
-        display: flex;
-        align-items: baseline;
-        margin: 0;
-        font-size: 14px;
-        line-height: 1.55;
-        color: var(--vb-muted);
+      .vb__spinner {
+        inline-size: 20px;
+        block-size: 20px;
+        animation: vb-spin 0.9s linear infinite;
       }
-      .vb__dots {
-        display: inline-flex;
+      .vb__spinner circle {
+        fill: none;
+        stroke-width: 3;
       }
-      .vb__dots i {
-        font-style: normal;
-        animation: vb-dot 1.3s infinite ease-in-out;
+      .vb__spinner .vb__track {
+        stroke: var(--vb-track);
       }
-      .vb__dots i:nth-child(2) {
-        animation-delay: 0.16s;
+      .vb__spinner .vb__arc {
+        stroke: var(--vb-accent);
+        stroke-dasharray: 42;
+        stroke-dashoffset: 28;
+        stroke-linecap: round;
       }
-      .vb__dots i:nth-child(3) {
-        animation-delay: 0.32s;
-      }
-      @keyframes vb-dot {
-        0%,
-        60%,
-        100% {
-          opacity: 0.25;
+      @keyframes vb-spin {
+        to {
+          transform: rotate(360deg);
         }
-        30% {
-          opacity: 1;
-        }
+      }
+      .vb__sr {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        border: 0;
       }
       /* The page is a network application: without a connection the bundle never
          arrives. Saying so, with a way to try again, beats a word that spins
@@ -264,9 +279,8 @@
         .vb__bone {
           animation: none;
         }
-        .vb__dots i {
+        .vb__spinner {
           animation: none;
-          opacity: 1;
         }
       }
     </style>
@@ -312,15 +326,17 @@
             <span class="vb__bone" style="inline-size: 120px; block-size: 18px"></span>
           </div>
           <div class="vb__body">
-            <div class="vb__thread">
-              <p class="vb__thinking" role="status" aria-live="polite" aria-busy="true">
-                Thinking<span class="vb__dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>
-              </p>
-              <p class="vb__offline" role="alert" hidden>
-                Veltravia AI needs a connection to load.
-                <button class="vb__retry" type="button">Try again</button>
-              </p>
+            <div class="vb__loading" role="status" aria-live="polite" aria-busy="true">
+              <svg class="vb__spinner" viewBox="0 0 24 24" aria-hidden="true">
+                <circle class="vb__track" cx="12" cy="12" r="9"></circle>
+                <circle class="vb__arc" cx="12" cy="12" r="9"></circle>
+              </svg>
+              <span class="vb__sr">Loading Veltravia AI</span>
             </div>
+            <p class="vb__offline" role="alert" hidden>
+              Veltravia AI needs a connection to load.
+              <button class="vb__retry" type="button">Try again</button>
+            </p>
           </div>
           <div class="vb__foot"><div class="vb__box"></div></div>
         </div>
@@ -341,11 +357,11 @@
         }
         function showOffline() {
           if (shown || !booting()) return;
-          var thinking = document.querySelector('.vb__thinking');
+          var loading = document.querySelector('.vb__loading');
           var offline = document.querySelector('.vb__offline');
-          if (thinking === null || offline === null) return;
+          if (loading === null || offline === null) return;
           shown = true;
-          thinking.hidden = true;
+          loading.hidden = true;
           offline.hidden = false;
         }
         function retry() {

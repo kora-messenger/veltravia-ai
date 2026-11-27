@@ -1066,30 +1066,51 @@ conversation already in progress: under this page's thread they sat below the
 person's own message, which reads as advice given after they had already asked
 (Ijezie, 2026-11-15). Typing does not remove them; only a sent message does.
 
-## The first paint (loading)
+## The first paint and the wait (loading)
 
 `index.html` carries a static frame inside `#root`, so a visitor sees the application's own
-arrangement before the bundle and `runtime-config.json` have arrived. Its content area is a loading
-state, not a picture of the chat: one line reading `Thinking` with three animated periods, in the
-same 14px muted type and on the same gutter as the chat's own thinking row (measured against the
-running app: 14px, `--v-text-muted`, 12px gutter under 560px, 16px above it, 720px column).
+arrangement before the bundle and `runtime-config.json` have arrived. Loading runs in two phases,
+in the order the reference shows them.
 
-Two deliberate departures from the reference capture, both the owner's instruction (Ijezie,
-2026-11-22):
+**Phase one, the page:** a ring turning in the middle of the content area. It is the same ring the
+chat draws while it thinks (24 unit box, radius 9, stroke 3, a 42 long dash turned a quarter back,
+brand colour on a hairline track), at the same 0.9s per turn, 20px across, so the hand-off to the
+app is one continuous mark rather than a swap. No agent mark, no avatar, no words: the only text is
+a clipped label for a screen reader (`role="status"`, `aria-live="polite"`, `aria-busy="true"`).
+`prefers-reduced-motion` holds the ring still.
 
-1. **No agent mark beside the words.** The reference draws its blue eye icon before `Thinking...`.
-   The wait is the words alone: no avatar, no brand, nothing that could read as a turn.
-2. **The connection is named.** The page is a network application: the bundle, the configuration
-   and the first API answer all arrive over it. If the browser reports no connection at load the
-   frame says so at once, and otherwise after a ten second grace period, replacing the wait with
-   `Veltravia AI needs a connection to load.` and a `Try again` link that reloads. A word that
-   spins forever is a lie about what is happening.
+**Phase two, the assistant:** once React has mounted, the content area stays empty until the
+assistant's name and the provider state have been read, then shows the thread's own `Thinking` row
+(spinner and word, inside the same 720px column) if the read is still running after 120ms, and then
+the real screen. Under 120ms nothing is claimed: the landing would only flash, so the empty area is
+what a fast load shows. The landing and the ways in wait for that same data, so they never appear
+and then step aside.
 
-The row is announced as `role="status"` with `aria-live="polite"` and `aria-busy="true"`, so the
-wait is spoken instead of leaving a screen reader on a page with no words on it. The frame still
-carries no answer, account, balance or name. `boot-shell.test.ts` pins the wording, the semantics,
-the absence of any mark in the row, the type and gutter against `chat.css` and `tokens.css`, and the
-offline hand-off.
+The wait ends when the read _settles_, not when it succeeds. `useChat` reports
+`capabilitiesSettled` from a `finally`, so a refused or unreachable provider ends the wait and the
+landing comes up with the chip saying what it knows. Without that, a failed read would leave the
+page thinking forever, which is the one thing a loading state must never do.
+
+**When the connection is missing** the page is a network application: the bundle, the configuration
+and the first API answer all arrive over it. If the browser reports no connection at load the frame
+says so at once, and otherwise after a ten second grace period, replacing the ring with
+`Veltravia AI needs a connection to load.` and a `Try again` link that reloads. A mark that turns
+forever is a lie about what is happening.
+
+Two departures from the reference capture, both the owner's instruction (Ijezie, 2026-11-27):
+
+1. **No agent mark anywhere in the wait.** The reference draws its blue eye icon before
+   `Thinking...`. The wait is the ring and the word alone: no avatar, no brand per turn.
+2. **The connection is named.** The reference leaves a blank page until the bundle arrives.
+
+Measured on the built page at 390 and 1280: the ring is centred in the content area (195/394 on a
+390x844 phone, the body's own centre), 0.9s linear infinite, `#5a4bd3` on `#d5d0c9` in light and
+`#8d7fe9` on `#3b3835` in dark, with no horizontal overflow. The phases were sampled in the browser
+with the first data held back: frame with the ring, then the empty content area, then `Thinking` at
+0.4s, then the landing when the data arrived. `boot-shell.test.ts` pins the ring's geometry and
+speed against `Spinner.tsx` and `ui.css`, the absence of any mark, the clipped label, the offline
+hand-off and the colours; `ChatPage.test.tsx` pins the 120ms threshold, the row's placement and the
+refused-read path.
 
 ## The workspace sheet
 
