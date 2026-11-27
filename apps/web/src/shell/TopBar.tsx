@@ -107,10 +107,27 @@ export function TopBar({ route, showMenuButton = true, onOpenMobileNav }: TopBar
       </div>
       <div className="v-topbar__spacer" />
       <div className="v-topbar__actions">
-        {/* Reserved, empty, and never filled with a decorative mark: the slot
-            the reference puts a premium crown in stays clear until there is a
-            real subscription behind it. */}
-        <span className="v-topbar__premium-slot" aria-hidden="true" />
+        {/* The reference's crown, and a real control rather than a decorative
+            mark: it opens the plan screen. A crown that does nothing would
+            claim a subscription the person may not have. */}
+        <a
+          className="v-topbar__premium"
+          href="#/plan"
+          aria-label="Plan and subscription"
+          title="Plan and subscription"
+        >
+          <svg viewBox="0 0 20 20" className="v-icon" aria-hidden="true">
+            <g
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M4.8 15.2 3.4 6.6 7.2 9.4 10 4.8l2.8 4.6 3.8-2.8-1.4 8.6Z" />
+            </g>
+          </svg>
+        </a>
         <Menu
           triggerLabel="Panel menu"
           items={overflowItems}

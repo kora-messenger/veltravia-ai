@@ -255,10 +255,15 @@ describe('AppShell', () => {
       children.findIndex((name) => name.includes('v-topbar__context')),
     );
 
-    // The reserved premium slot exists in the layout but draws nothing.
-    const slot = bar.querySelector('.v-topbar__premium-slot');
-    expect(slot?.children.length).toBe(0);
-    expect(slot?.getAttribute('aria-hidden')).toBe('true');
+    // The reference's crown sits beside the account control, and it is a real
+    // control: a link to the plan screen with a name of its own.
+    const premium = bar.querySelector('.v-topbar__premium');
+    expect(premium?.tagName).toBe('A');
+    expect(premium?.getAttribute('href')).toBe('#/plan');
+    expect(premium?.getAttribute('aria-label')).toBe('Plan and subscription');
+    // Its glyph is decorative: the name is on the link, not on the drawing.
+    expect(premium?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(premium?.querySelector('path')).not.toBeNull();
   });
 
   it('draws the account control as the reference glyph: document over a monitor', () => {

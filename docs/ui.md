@@ -1241,6 +1241,18 @@ head, its "Message credits" row and its track, with the figures printed as "—"
 With that, the sheet stands at the reference's 681dp even on a deployment where
 credits cannot be read at all.
 
+## The crown in the top bar
+
+The reference capture puts a premium crown between the page title and the account control. It is
+there, and it is a link to `#/plan` (`Plan & subscription`), not a badge: a crown that drew a status
+nobody had bought would be a claim, and a crown that did nothing would be a control that lies. The
+slot it used to reserve (`.v-topbar__premium-slot`, empty on purpose) is gone.
+
+Geometry: a 20px glyph on the bar's own 20-unit grid at stroke 1.6, inside a 32px hit area (6px of
+slop each side), `--v-radius-md` on hover over `--v-surface-raised`, a 2px brand focus ring. Measured
+at 390 and 1280: 32x32 box, 20x20 glyph, no horizontal overflow, and clicking it lands on the plan
+page in both themes.
+
 ## Where it is served, and the hostname that is not
 
 The web build is published by `.github/workflows/pages.yml` to

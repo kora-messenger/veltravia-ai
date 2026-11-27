@@ -319,12 +319,30 @@
   gap: 1.125rem;
 }
 
-/* Width of the reference's crown, kept clear so the account control does not
- * drift when the premium indicator ships. It draws nothing today. */
-.v-topbar__premium-slot {
+/* The reference's crown: the same 20px glyph box as the bar's other icons, with
+ * the hit area grown to 32px around it (6px of slop on every side). It opens the
+ * plan screen, so it is a control with a name, not a badge. */
+.v-topbar__premium {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: -6px;
+  border-radius: var(--v-radius-md);
+  color: var(--v-text);
+  text-decoration: none;
+}
+.v-topbar__premium:hover {
+  background: var(--v-surface-raised);
+}
+.v-topbar__premium:focus-visible {
+  outline: 2px solid var(--v-brand-600);
+  outline-offset: 2px;
+}
+.v-topbar__premium .v-icon {
   width: 20px;
   height: 20px;
-  flex: none;
 }
 
 /* Icon-only account control: same 20px glyph box as the reference icons, with
@@ -352,8 +370,8 @@
 }
 
 /* Notifications moved to the account menu, so the bar carries no badge. The
-   slot the reference fills with a premium crown is left empty on purpose until
-   there is a real subscription to show. */
+   crown beside the account control is the reference's, and it is a link to the
+   plan screen: no badge, and nothing that claims a subscription. */
 
 /* The account popup is a small card, not a page menu: 10.5rem wide, 14px rows
  * with an 18px glyph, so it drops in under the icon the way the reference does. */
