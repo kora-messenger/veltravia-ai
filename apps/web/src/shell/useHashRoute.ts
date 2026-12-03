@@ -90,6 +90,7 @@ export type RouteId =
   | 'project-export'
   | 'project-github'
   | 'project-app'
+  | 'project-lifecycle'
   | 'ai-providers'
   | 'model-routing'
   | 'builder'
@@ -111,6 +112,7 @@ const TESTING_PATTERN = /^#\/projects\/([A-Za-z0-9][A-Za-z0-9._-]*)\/testing$/;
 const EXPORT_PATTERN = /^#\/projects\/([A-Za-z0-9][A-Za-z0-9._-]*)\/export$/;
 const GITHUB_PATTERN = /^#\/projects\/([A-Za-z0-9][A-Za-z0-9._-]*)\/github$/;
 const APP_PATTERN = /^#\/projects\/([A-Za-z0-9][A-Za-z0-9._-]*)\/app$/;
+const LIFECYCLE_PATTERN = /^#\/projects\/([A-Za-z0-9][A-Za-z0-9._-]*)\/lifecycle$/;
 
 function routeForHash(hash: string): RouteState {
   // The assistant is the front door: an empty hash lands on the chat.
@@ -176,6 +178,14 @@ function routeForHash(hash: string): RouteState {
   }
   if (hash === '#/settings') {
     return { id: 'settings', title: 'Settings', projectId: null };
+  }
+  const lifecycleMatch = LIFECYCLE_PATTERN.exec(hash);
+  if (lifecycleMatch !== null) {
+    return {
+      id: 'project-lifecycle',
+      title: 'Application settings',
+      projectId: lifecycleMatch[1] ?? null,
+    };
   }
   const appMatch = APP_PATTERN.exec(hash);
   if (appMatch !== null) {

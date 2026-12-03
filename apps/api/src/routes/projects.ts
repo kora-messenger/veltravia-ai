@@ -1,4 +1,5 @@
 import { resolveCallerOwnerRef } from '../project-access.js';
+import { isAppLifecycleError } from '@veltravia/app-lifecycle-core';
 import type { FastifyInstance } from 'fastify';
 import {
   InvalidPathError,
@@ -98,7 +99,20 @@ const metadataSchema = { type: 'object', additionalProperties: true };
 // checked under another.
 const callerOwnerRef = resolveCallerOwnerRef;
 
-export function registerProjectRoutes(app: FastifyInstance, engine: ProjectEngine): void {
+export interface ProjectRouteHooks {
+  /**
+   * Runs before a project is created, and may refuse. Step 63 uses it to ask the
+   * account's application ceiling, so the rule lives with the lifecycle service
+   * rather than being copied into this route.
+   */
+  readonly beforeCreate?: (ownerRef: string) => Promise<void>;
+}
+
+export function registerProjectRoutes(
+  app: FastifyInstance,
+  engine: ProjectEngine,
+  hooks: ProjectRouteHooks = {},
+): void {
   // -----------------------------------------------------------------
   // Projects
   // -----------------------------------------------------------------
@@ -128,16 +142,24 @@ export function registerProjectRoutes(app: FastifyInstance, engine: ProjectEngin
         version?: string;
         metadata?: Record<string, unknown>;
       };
+      const ownerRef = callerOwnerRef(request);
+      if (hooks.beforeCreate !== undefined) {
+        await hooks.beforeCreate(ownerRef);
+      }
       const project = await engine.projects.createProject({
         name: body.name,
         description: body.description,
         projectType: body.projectType,
-        ownerRef: callerOwnerRef(request),
+        ownerRef,
         ...(body.version !== undefined ? { version: body.version } : {}),
         ...(body.metadata !== undefined ? { metadata: body.metadata } : {}),
       });
       return reply.code(201).send(projectResponse(project));
     } catch (error) {
+      if (isAppLifecycleError(error)) {
+        const status = error.code === 'LIFECYCLE_LIMIT_REACHED' ? 429 : 400;
+        return reply.code(status).send({ error: error.toJSON() });
+      }
       const { status, body } = toHttpError(error);
       return reply.code(status).send(body);
     }

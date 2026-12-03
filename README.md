@@ -931,3 +931,43 @@ sent a half-typed message. A composing Enter now waits.
 
 Not delivered: no syntax highlighting, a message still cannot carry an attachment into a run, and
 answers arrive whole rather than token by token. All three are stated in `docs/message-formatting.md`.
+
+## Step 63 - advanced app lifecycle management
+
+An application is a project; this step adds the state it is in, the settings it carries and a record
+of every change, without inventing a second project concept. The state machine, its transition table
+and the per-move roles live in `app-lifecycle/core` (`@veltravia/app-lifecycle-core`); the tables are
+migration 021 (`app_lifecycles`, `app_deployments`, `app_lifecycle_events`); the HTTP surface is
+`/api/apps`, every route under `:projectId` so the existing ownership guard covers it.
+
+The rules worth knowing, because they are decisions rather than plumbing:
+
+- **Publishing follows a deployment.** `published` needs a successful production deployment on
+  record, so it is not something a caller can ask for.
+- **A failed deployment does not take down a working application.** If something is already serving
+  production the application stays `published` and only the deployment record fails.
+- **Deletion is two steps and refuses a live application.** A published application must be suspended
+  or archived first; no state change ever touches files.
+- **Nothing can set a state.** The manager reads the current state, checks the move against the table
+  and the actor's role against the same entry, applies the guard, then writes with a revision
+  compare-and-set. Two callers cannot both win.
+- **No role comes from the client.** The service derives it from the project's owner, and no caller is
+  ever `system` or `admin` (workspace membership is still not implemented).
+- **Settings are validated on the server**, and a credential-shaped key is refused by name without
+  echoing its value. A rename is written to the project as well, because that is what the rest of the
+  product reads.
+
+`docs/app-lifecycle.md` states what is real: **no hosting provider is connected**, so a deployment
+request is refused with `409 LIFECYCLE_DEPLOYMENT_UNAVAILABLE`, recorded as a refusal, and the
+application does not move. The dashboard and the settings screen say the same thing in words rather
+than showing progress. The provider port and the publish/failure rules are implemented and tested
+against a stand-in; nothing is published for real.
+
+The dashboard (`#/projects`) now searches, filters by state and sorts server-side, and each card
+offers only the moves the server listed in `actions`. The settings screen
+(`#/projects/:id/lifecycle`) carries the settings form, the available moves, the deployment attempts
+and the audit trail.
+
+Not delivered: no hosting provider, no icon upload, no domain verification, no trash or restore of a
+deleted application (Product Step 64), no workspace membership, and no health data - `health` is
+`null` because nothing measures it.

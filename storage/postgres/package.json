@@ -36,7 +36,7 @@
     "@veltravia/wallet-core": "*",
     "@veltravia/worker-core": "*",
     "pg": "^8.13.1",
-    "@veltravia/payments-core": "*"
+    "@veltravia/app-lifecycle-core": "*"
   },
   "devDependencies": {
     "@types/pg": "^8.11.10"

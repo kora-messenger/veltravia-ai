@@ -161,6 +161,8 @@ import { registerSubscriptionRoutes } from './routes/subscriptions.js';
 import { createPaymentService, type PaymentService } from './payment-service.js';
 import { registerPaymentRoutes } from './routes/payments.js';
 import { createAllocationService, type AllocationService } from './allocation-service.js';
+import { createAppLifecycleService, type AppLifecycleService } from './app-lifecycle-service.js';
+import { registerAppLifecycleRoutes } from './routes/app-lifecycle.js';
 import { registerAllocationRoutes } from './routes/allocations.js';
 import { createAccountAgentService, type AccountAgentService } from './account-agent-service.js';
 import { registerAccountRoutes } from './routes/account.js';
@@ -798,6 +800,21 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     projects: projectEngine,
     env,
   });
+  /**
+   * Step 63: the lifecycle of an application - which is a project. The state,
+   * the settings and the audit trail live in their own tables; the project keeps
+   * its files, workspaces and history. No hosting provider is connected in this
+   * deployment, so `requestDeployment` refuses with a named reason rather than
+   * pretending to publish.
+   */
+  const lifecycleService: AppLifecycleService = createAppLifecycleService({
+    projects: projectEngine,
+    ...(persistence?.stores?.appLifecycle === undefined
+      ? {}
+      : { store: persistence.stores.appLifecycle }),
+    env,
+  });
+
   allocationGateRef.current = allocationService;
 
   /*
@@ -1018,7 +1035,11 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   // operations are exposed - the future coding agent reaches this engine
   // only through declared project tools. (The sandbox layer validates
   // workspace references against this engine above.)
-  registerProjectRoutes(app, projectEngine);
+  registerProjectRoutes(app, projectEngine, {
+    // One place knows an account's ceiling, and it is not this route.
+    beforeCreate: (ownerRef) => lifecycleService.apps.assertCanCreateApp(ownerRef),
+  });
+  registerAppLifecycleRoutes(app, { lifecycle: lifecycleService, projectEngine });
 
   // Coding Agent endpoints: bounded, state-machine-driven coding runs. Every
   // file mutation and validation flows through the Tool System above; plan

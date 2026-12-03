@@ -1,41 +1,65 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ThemeProvider } from '../theme/ThemeProvider';
 import { ToastProvider } from '../components/ui';
 import { ProjectsPage } from './ProjectsPage';
-import { archiveProject, listProjects, restoreProject, type ProjectView } from '../api/projects';
+import { listApps, transitionApp, type AppAction, type AppSummaryView } from '../api/apps';
 import { ApiError } from '../api/client';
 
+vi.mock('../api/apps', async () => {
+  const actual = await vi.importActual<typeof import('../api/apps')>('../api/apps');
+  return {
+    ...actual,
+    listApps: vi.fn(),
+    transitionApp: vi.fn(),
+  };
+});
+
 vi.mock('../api/projects', () => ({
-  listProjects: vi.fn(),
-  archiveProject: vi.fn(),
-  restoreProject: vi.fn(),
+  createProject: vi.fn(),
   formatTimestamp: (iso: string) => iso,
   PROJECT_TYPE_OPTIONS: ['web', 'mobile', 'backend', 'fullstack', 'library', 'other'],
 }));
 
-const mockedListProjects = vi.mocked(listProjects);
-const mockedArchiveProject = vi.mocked(archiveProject);
-const mockedRestoreProject = vi.mocked(restoreProject);
+const mockedListApps = vi.mocked(listApps);
+const mockedTransition = vi.mocked(transitionApp);
 
-function project(overrides: Partial<ProjectView> = {}): ProjectView {
+const ACTIONS: AppAction[] = [
+  { to: 'development', action: 'start-development', destructive: false },
+  { to: 'archived', action: 'archive', destructive: false },
+  { to: 'deletion_pending', action: 'request-deletion', destructive: true },
+];
+
+function app(overrides: Partial<AppSummaryView> = {}): AppSummaryView {
   return {
-    id: 'prj-1',
+    projectId: 'prj-1',
     name: 'Alpha',
-    description: 'First project',
-    status: 'active',
+    description: 'First application',
     projectType: 'web',
-    version: '1.0.0',
-    revision: 1,
+    state: 'active',
+    revision: 3,
     createdAt: '2026-09-13T10:00:00.000Z',
     updatedAt: '2026-09-13T12:00:00.000Z',
+    stateChangedAt: '2026-09-13T12:00:00.000Z',
+    visibility: 'private',
+    customDomain: null,
+    lastDeployment: null,
+    servingProduction: false,
+    actions: ACTIONS,
     ...overrides,
   };
 }
 
-function renderProjects() {
+function listResult(
+  apps: AppSummaryView[],
+  over: Partial<{ deploymentProvider: string | null; limits: { maxApps: number } | null }> = {},
+) {
+  return { apps, limits: over.limits ?? null, deploymentProvider: over.deploymentProvider ?? null };
+}
+
+function renderPage() {
   return render(
     <ThemeProvider>
       <ToastProvider>
@@ -54,124 +78,209 @@ afterEach(() => {
   window.location.hash = '';
 });
 
-describe('ProjectsPage', () => {
-  it('renders the project list from the API', async () => {
-    mockedListProjects.mockResolvedValue([
-      project({ id: 'prj-1', name: 'Alpha' }),
-      project({ id: 'prj-2', name: 'Beta', status: 'archived' }),
-    ]);
-    renderProjects();
+describe('the applications dashboard', () => {
+  it('renders each application with its state as text, not colour alone', async () => {
+    mockedListApps.mockResolvedValue(
+      listResult([
+        app({ projectId: 'prj-1', name: 'Alpha' }),
+        app({ projectId: 'prj-2', name: 'Beta', state: 'archived' }),
+      ]),
+    );
+    renderPage();
     expect(await screen.findByRole('heading', { name: 'Alpha' })).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Beta' })).toBeDefined();
-    // Status is communicated with text, not color alone.
     expect(screen.getAllByText('Active').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Archived').length).toBeGreaterThan(0);
+    // Nothing is measured, so nothing is claimed about health.
+    expect(screen.queryByText(/healthy/i)).toBeNull();
   });
 
-  it('filters by status', async () => {
-    mockedListProjects.mockResolvedValue([
-      project({ id: 'prj-1', name: 'Alpha' }),
-      project({ id: 'prj-2', name: 'Beta', status: 'archived' }),
-    ]);
-    renderProjects();
+  it('asks the server for the search, the state and the sort', async () => {
+    mockedListApps.mockResolvedValue(listResult([app()]));
+    renderPage();
+    await screen.findByRole('heading', { name: 'Alpha' });
 
-    const group = await screen.findByRole('group', { name: /filter projects by status/i });
-    expect(group).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Archived' }));
-    expect(screen.queryByRole('heading', { name: 'Alpha' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Beta' })).toBeDefined();
+    fireEvent.change(screen.getByLabelText('Search applications'), {
+      target: { value: 'inv' },
+    });
+    await waitFor(() =>
+      expect(mockedListApps).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: 'inv', state: 'all', sort: 'activity' }),
+      ),
+    );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Active' }));
-    expect(screen.getByRole('heading', { name: 'Alpha' })).toBeDefined();
-    expect(screen.queryByRole('heading', { name: 'Beta' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Published' }));
+    await waitFor(() =>
+      expect(mockedListApps).toHaveBeenLastCalledWith(
+        expect.objectContaining({ state: 'published' }),
+      ),
+    );
+
+    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'name' } });
+    await waitFor(() =>
+      expect(mockedListApps).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: 'name', direction: 'asc' }),
+      ),
+    );
   });
 
-  it('shows filter-specific empty states', async () => {
-    mockedListProjects.mockResolvedValue([project()]);
-    renderProjects();
-    await screen.findByRole('button', { name: 'Archived' });
-    fireEvent.click(screen.getByRole('button', { name: 'Archived' }));
-    expect(await screen.findByText('No archived projects')).toBeDefined();
+  it('says plainly when no hosting provider is connected', async () => {
+    mockedListApps.mockResolvedValue(listResult([app()]));
+    renderPage();
+    expect(await screen.findByText(/no hosting provider is connected/i)).toBeDefined();
   });
 
-  it('opens a project via the Open action', async () => {
-    mockedListProjects.mockResolvedValue([project({ id: 'prj-9' })]);
-    renderProjects();
+  it('opens an application from its card', async () => {
+    mockedListApps.mockResolvedValue(listResult([app({ projectId: 'prj-9' })]));
+    renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Open' }));
     expect(window.location.hash).toBe('#/projects/prj-9');
   });
 
-  it('restores an archived project after confirmation', async () => {
-    mockedListProjects.mockResolvedValue([project({ status: 'archived' })]);
-    mockedRestoreProject.mockResolvedValue(project());
-    renderProjects();
-
+  it('reaches settings and history from the card menu', async () => {
+    mockedListApps.mockResolvedValue(listResult([app({ projectId: 'prj-9' })]));
+    renderPage();
     fireEvent.click(await screen.findByRole('button', { name: /more actions for alpha/i }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Restore project' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Restore project' }));
-
-    await waitFor(() => expect(mockedRestoreProject).toHaveBeenCalledWith('prj-1'));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Settings & history' }));
+    expect(window.location.hash).toBe('#/projects/prj-9/lifecycle');
   });
 
-  it('reloads after a successful archive', async () => {
-    mockedListProjects.mockResolvedValue([project()]);
-    mockedArchiveProject.mockResolvedValue(project({ status: 'archived' }));
-    renderProjects();
-
+  it('offers only the moves the server listed', async () => {
+    mockedListApps.mockResolvedValue(
+      listResult([
+        app({ actions: [{ to: 'development', action: 'start-development', destructive: false }] }),
+      ]),
+    );
+    renderPage();
     fireEvent.click(await screen.findByRole('button', { name: /more actions for alpha/i }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive project' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Archive project' }));
-
-    await waitFor(() => expect(mockedArchiveProject).toHaveBeenCalledWith('prj-1'));
-    await waitFor(() => expect(mockedListProjects.mock.calls.length).toBeGreaterThanOrEqual(2));
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Start Development' })).toBeDefined();
+    expect(within(menu).queryByRole('menuitem', { name: 'Archive' })).toBeNull();
   });
 
-  it('does not archive when the confirmation is cancelled', async () => {
-    mockedListProjects.mockResolvedValue([project()]);
-    renderProjects();
-
+  it('moves an application without asking when the move is not destructive', async () => {
+    mockedListApps.mockResolvedValue(listResult([app()]));
+    mockedTransition.mockResolvedValue(
+      // The API answers with a detail view; the card only needs the summary part.
+      {
+        ...app({ state: 'development' }),
+        settings: {
+          name: 'Alpha',
+          description: '',
+          visibility: 'private',
+          defaultEnvironment: 'development',
+          customDomain: null,
+          icon: null,
+          branding: { accent: null, logoUrl: null },
+          deployment: { autoDeployOnCheckpoint: false, productionRequiresApproval: true },
+        },
+        projectRevision: 1,
+        version: '1',
+        workspaceId: null,
+      },
+    );
+    renderPage();
     fireEvent.click(await screen.findByRole('button', { name: /more actions for alpha/i }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive project' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Start Development' }));
 
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Archive project' })).toBeNull(),
+      expect(mockedTransition).toHaveBeenCalledWith('prj-1', {
+        to: 'development',
+        expectedRevision: 3,
+      }),
     );
-    expect(mockedArchiveProject).not.toHaveBeenCalled();
   });
 
-  it('shows a server error inside the confirmation dialog without retry loops', async () => {
-    mockedListProjects.mockResolvedValue([project()]);
-    mockedArchiveProject.mockRejectedValueOnce(
-      new ApiError(409, 'PROJECT_INVALID_TRANSITION', 'already archived'),
-    );
-    renderProjects();
-
+  it('asks before a destructive move, and sends the confirmation the server needs', async () => {
+    mockedListApps.mockResolvedValue(listResult([app()]));
+    mockedTransition.mockResolvedValue({
+      ...app({ state: 'deletion_pending' }),
+      settings: {
+        name: 'Alpha',
+        description: '',
+        visibility: 'private',
+        defaultEnvironment: 'development',
+        customDomain: null,
+        icon: null,
+        branding: { accent: null, logoUrl: null },
+        deployment: { autoDeployOnCheckpoint: false, productionRequiresApproval: true },
+      },
+      projectRevision: 1,
+      version: '1',
+      workspaceId: null,
+    });
+    renderPage();
     fireEvent.click(await screen.findByRole('button', { name: /more actions for alpha/i }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive project' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Archive project' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Request Deletion' }));
 
-    expect(await screen.findByRole('alert')).toBeDefined();
-    expect(mockedArchiveProject).toHaveBeenCalledTimes(1);
-    // The list was not reloaded - nothing changed.
-    expect(mockedListProjects).toHaveBeenCalledTimes(1);
+    const dialog = await screen.findByRole('dialog');
+    // Nothing was sent before the confirmation.
+    expect(mockedTransition).not.toHaveBeenCalled();
+    expect(within(dialog).getByText(/your files are not deleted/i)).toBeDefined();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() =>
+      expect(mockedTransition).toHaveBeenCalledWith('prj-1', {
+        to: 'deletion_pending',
+        expectedRevision: 3,
+        confirmed: true,
+      }),
+    );
   });
 
-  it('shows an error state with retry when listing fails', async () => {
-    mockedListProjects.mockRejectedValueOnce(new ApiError(500, 'INTERNAL', 'unexpected failure'));
-    renderProjects();
+  it('does not send anything when the confirmation is cancelled', async () => {
+    mockedListApps.mockResolvedValue(listResult([app()]));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /more actions for alpha/i }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Request Deletion' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(mockedTransition).not.toHaveBeenCalled();
+  });
+
+  it('shows a server refusal once, without reloading the list', async () => {
+    mockedListApps.mockResolvedValue(listResult([app()]));
+    mockedTransition.mockRejectedValueOnce(
+      new ApiError(
+        409,
+        'LIFECYCLE_REVISION_CONFLICT',
+        'This application changed since you opened it.',
+      ),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /more actions for alpha/i }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Start Development' }));
+
+    expect(await screen.findByRole('alert')).toBeDefined();
+    expect(mockedTransition).toHaveBeenCalledTimes(1);
+    expect(mockedListApps).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an error state with a retry when the list fails', async () => {
+    mockedListApps.mockRejectedValueOnce(new ApiError(500, 'INTERNAL', 'unexpected failure'));
+    renderPage();
     expect(await screen.findByRole('alert')).toBeDefined();
 
-    mockedListProjects.mockResolvedValueOnce([project()]);
+    mockedListApps.mockResolvedValueOnce(listResult([app()]));
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));
     expect(await screen.findByRole('heading', { name: 'Alpha' })).toBeDefined();
   });
 
-  it('shows the no-projects empty state', async () => {
-    mockedListProjects.mockResolvedValue([]);
-    renderProjects();
-    expect(await screen.findByText('No projects yet')).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Create a project' }));
+  it('shows an empty state that names the query that found nothing', async () => {
+    mockedListApps.mockResolvedValue(listResult([]));
+    renderPage();
+    expect(
+      await screen.findByText('No applications yet. Create your first one and start building.'),
+    ).toBeDefined();
+
+    fireEvent.change(screen.getByLabelText('Search applications'), { target: { value: 'zzz' } });
+    expect(await screen.findByText(/no applications match/i)).toBeDefined();
+  });
+
+  it('offers creation from the empty state', async () => {
+    mockedListApps.mockResolvedValue(listResult([]));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Create an application' }));
     expect(await screen.findByRole('dialog')).toBeDefined();
   });
 });

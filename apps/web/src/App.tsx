@@ -105,6 +105,9 @@ const ExportPage = lazy(() =>
 const SyncPage = lazy(() =>
   import('./pages/sync/SyncPage').then((module) => ({ default: module.SyncPage })),
 );
+const AppLifecyclePage = lazy(() =>
+  import('./pages/AppLifecyclePage').then((module) => ({ default: module.AppLifecyclePage })),
+);
 const UnifiedAppPage = lazy(() =>
   import('./pages/unified/UnifiedAppPage').then((module) => ({ default: module.UnifiedAppPage })),
 );
@@ -172,6 +175,8 @@ export function App() {
                         return <ExportPage projectId={route.projectId} />;
                       case 'project-github':
                         return <SyncPage projectId={route.projectId} />;
+                      case 'project-lifecycle':
+                        return <AppLifecyclePage projectId={route.projectId ?? ''} />;
                       case 'project-app':
                         return <UnifiedAppPage projectId={route.projectId} />;
                       case 'reasoning':

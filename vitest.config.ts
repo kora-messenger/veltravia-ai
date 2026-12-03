@@ -109,6 +109,7 @@ export default defineConfig({
       'payments/*/src/**/*.test.ts',
       'allocation/*/src/**/*.test.ts',
       'account-agent/*/src/**/*.test.ts',
+      'app-lifecycle/*/src/**/*.test.ts',
       'export/*/src/**/*.test.ts',
       'sync/*/src/**/*.test.ts',
       'testing/*/src/**/*.test.ts',
