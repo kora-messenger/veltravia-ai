@@ -1446,9 +1446,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
+  /* One size for every control in the row, so it reads as a single line. */
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
   border: 0;
   border-radius: var(--v-radius-full);
   background: none;
