@@ -102,7 +102,6 @@ describe('the website drawer', () => {
       (node) => node.textContent,
     );
     expect(soon).toEqual(['WorkflowsSoon', 'PluginsSoon', 'ChannelsSoon', 'ArtifactsSoon']);
-    expect(document.querySelectorAll('.v-drawer__row--soon[aria-disabled="true"]').length).toBe(4);
     // Agent Settings is a real link, and it goes to the settings screen.
     const settings = document.querySelector('.v-drawer__list a[href="#/settings"]');
     expect(settings?.textContent).toContain('Agent Settings');
@@ -141,17 +140,8 @@ describe('the website drawer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
     const card = screen.getByRole('menu', { name: 'More' });
     const items = within(card).getAllByRole('menuitem');
-    expect(items.map((item) => item.textContent)).toEqual([
-      'Files',
-      'Projects',
-      'Dashboard',
-      'Usage & cost',
-      'App Builder',
-      'Superagent operations',
-      'Model routing',
-      'MemorySoon',
-      'DataSoon',
-    ]);
+    // Three rows and nothing else: the reference's card, as it was.
+    expect(items.map((item) => item.textContent)).toEqual(['Files', 'MemorySoon', 'DataSoon']);
   });
 
   it('lists no AI tools anywhere in the drawer', () => {

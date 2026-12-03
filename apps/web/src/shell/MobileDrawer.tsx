@@ -316,16 +316,8 @@ const navRoute = (id: string): RouteDef | null => routeById(id);
  * listed but marked, because Veltravia has nothing behind them yet.
  */
 const MORE_ITEMS = [
-  /* The reference keeps Files, Memory and Data here. The screens this product
-     actually has live here too, since the panel's own list is the reference's:
-     nothing that works is reachable only through a row that does not. */
+  /* The reference's card, unchanged: three rows, nothing else. */
   { label: 'Files', glyph: FILES_GLYPH, routeId: 'files' },
-  { label: 'Projects', glyph: ICONS.projects, routeId: 'projects' },
-  { label: 'Dashboard', glyph: ICONS.dashboard, routeId: 'dashboard' },
-  { label: 'Usage & cost', glyph: ICONS.usage, routeId: 'usage' },
-  { label: 'App Builder', glyph: ICONS.builder, routeId: 'builder' },
-  { label: 'Superagent operations', glyph: ICONS.operations, routeId: 'operations' },
-  { label: 'Model routing', glyph: ICONS['model-routing'], routeId: 'model-routing' },
   { label: 'Memory', glyph: MEMORY_GLYPH, routeId: null },
   { label: 'Data', glyph: DATA_GLYPH, routeId: null },
 ] as const;
@@ -481,11 +473,6 @@ export function MobileDrawer({
       </li>
     );
   };
-
-  /* The row that holds the page you are on. With the reference's list in place,
-     most of this product's screens sit behind "More", so the card's own row has
-     to carry the highlight or the panel shows none. */
-  const moreHoldsActive = MORE_ITEMS.some((item) => item.routeId === activeRouteId);
 
   const startConversation = () => {
     onNewChat();
@@ -757,11 +744,7 @@ export function MobileDrawer({
             <button
               ref={moreButton}
               type="button"
-              className={
-                moreOpen || moreHoldsActive
-                  ? 'v-drawer__row v-drawer__row--active'
-                  : 'v-drawer__row'
-              }
+              className={moreOpen ? 'v-drawer__row v-drawer__row--active' : 'v-drawer__row'}
               aria-expanded={moreOpen}
               aria-haspopup="menu"
               onClick={() => setMoreOpen((value) => !value)}

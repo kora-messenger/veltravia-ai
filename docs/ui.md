@@ -1016,7 +1016,13 @@ rows are 47dp with 16dp icons 22dp in and labels 46dp in, and a row's own menu
 is a white card 203 × 120dp with 32dp rows and 8dp corners.
 
 There is no **Chat** row: the app already opens on the conversation, so listing
-it repeated the screen you were on. The rest live behind **More**, which opens a
+it repeated the screen you were on. The list is the reference's (Workflows,
+Plugins, Channels, Artifacts, Agent Settings), and the four rows with no screen
+behind them are drawn disabled with a "Soon" tag rather than as links that go
+nowhere. Projects, Dashboard, Usage & cost, App Builder, Superagent operations and
+Model routing have no row at all for now, on Ijezie's instruction (2026-12-03:
+"Remove THEM FOR NOW"); they still exist as routes and are reached by URL, so
+putting them back is a list entry, not a rebuild. More opens a
 separate small card rather than expanding inline — 193 × 116dp, 6dp in from the
 panel edge, three 32dp rows (Files, Memory, Data) with 16dp icons 20dp in and
 16px labels 45dp in. Files has a screen; Memory and Data are listed with a

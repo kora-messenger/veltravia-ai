@@ -40,26 +40,22 @@ function renderShell() {
   );
 }
 
-/** The panel's list is the reference's; the screens this product actually has
- *  live behind "More", so reaching one starts with opening that card. */
-function openMoreIfClosed() {
-  const more = screen.getByRole('button', { name: 'More' });
-  if (more.getAttribute('aria-expanded') !== 'true') fireEvent.click(more);
-}
-
+/** Every screen this product has is a row of the panel's own list, so reaching
+ *  one is a single tap and the row itself carries the highlight. Projects,
+ *  Dashboard, Usage & cost, App Builder, Superagent operations and Model routing
+ *  are removed from the menu for now, so a test reaches them by hash. */
 function navItem(name: RegExp): HTMLElement {
-  openMoreIfClosed();
-  return screen.getByRole('menuitem', { name });
+  return screen.getByRole('link', { name });
 }
 
 function navTo(name: RegExp) {
   fireEvent.click(navItem(name));
 }
 
-/** "More" carries most of this product's screens, so it is the row that
- *  highlights when one of them is the page you are on. */
-function moreRow(): HTMLElement {
-  return screen.getByRole('button', { name: 'More' });
+/** A route with no row of its own: set the hash the way a link would. */
+function goTo(hash: string) {
+  window.location.hash = hash;
+  fireEvent(window, new HashChangeEvent('hashchange'));
 }
 
 describe('AppShell', () => {
@@ -71,9 +67,9 @@ describe('AppShell', () => {
     for (const label of ['Agent Settings', 'Upgrade your plan']) {
       expect(screen.getByRole('link', { name: new RegExp(label) })).toBeDefined();
     }
-    // The four the reference has and this product does not are present and
-    // disabled, not links that go nowhere.
-    expect(document.querySelectorAll('.v-drawer__row--soon').length).toBe(4);
+    // The reference's four rows with nothing behind them are drawn disabled,
+    // not as links that go nowhere.
+    expect(document.querySelectorAll('.v-drawer__row--soon[aria-disabled="true"]').length).toBe(4);
     expect(screen.getByTestId('topbar')).toBeDefined();
   });
 
@@ -92,15 +88,19 @@ describe('AppShell', () => {
     renderShell();
     // Chat has no row of its own any more, so the route it lands on marks nothing.
     expect(document.querySelector('.v-drawer__row--active')).toBeNull();
-    navTo(/Projects/);
-    expect(moreRow().className).toContain('v-drawer__row--active');
-    expect(navItem(/Projects/).getAttribute('aria-current')).toBe('page');
-    expect(navItem(/Dashboard/).getAttribute('aria-current')).toBeNull();
+    // A screen with no row in the menu marks no row either.
+    goTo('#/projects');
+    expect(screen.getByTestId('page-projects')).toBeDefined();
+    expect(document.querySelector('.v-drawer__row--active')).toBeNull();
+    // The one screen the menu does carry marks its own row.
+    navTo(/Agent Settings/);
+    expect(navItem(/Agent Settings/).className).toContain('v-drawer__row--active');
+    expect(navItem(/Agent Settings/).getAttribute('aria-current')).toBe('page');
   });
 
   it('keeps the dashboard reachable as its own route', () => {
     renderShell();
-    navTo(/Dashboard/);
+    goTo('#/dashboard');
     expect(window.location.hash).toBe('#/dashboard');
     expect(screen.getByTestId('page-dashboard')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeDefined();
@@ -108,16 +108,16 @@ describe('AppShell', () => {
 
   it('navigates between routes and updates the hash, title, and active state', () => {
     renderShell();
-    navTo(/Projects/);
+    goTo('#/projects');
     expect(window.location.hash).toBe('#/projects');
     expect(screen.getByTestId('page-projects')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Projects' })).toBeDefined();
-    expect(moreRow().className).toContain('v-drawer__row--active');
 
-    // Settings is a row of the list itself now, as "Agent Settings".
+    // Settings is the one screen the menu lists, as "Agent Settings".
     fireEvent.click(screen.getByRole('link', { name: 'Agent Settings' }));
     expect(window.location.hash).toBe('#/settings');
     expect(screen.getByTestId('page-settings')).toBeDefined();
+    expect(navItem(/Agent Settings/).className).toContain('v-drawer__row--active');
   });
 
   it('responds to external hash changes', () => {
@@ -136,9 +136,8 @@ describe('AppShell', () => {
     fireEvent(window, new HashChangeEvent('hashchange'));
     expect(screen.getByTestId('page-project-detail')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Project details' })).toBeDefined();
-    // The row lives behind "More" now, so the highlight is checked there.
-    expect(moreRow().className).toContain('v-drawer__row--active');
-    expect(navItem(/Projects/).getAttribute('aria-current')).toBe('page');
+    // No row of the menu is this page, so nothing claims to be current.
+    expect(document.querySelector('[aria-current="page"]')).toBeNull();
 
     window.location.hash = '#/projects';
     fireEvent(window, new HashChangeEvent('hashchange'));
@@ -151,8 +150,7 @@ describe('AppShell', () => {
     fireEvent(window, new HashChangeEvent('hashchange'));
     expect(screen.getByTestId('page-project-workspace')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Workspace' })).toBeDefined();
-    expect(moreRow().className).toContain('v-drawer__row--active');
-    expect(navItem(/Projects/).getAttribute('aria-current')).toBe('page');
+    expect(document.querySelector('[aria-current="page"]')).toBeNull();
 
     window.location.hash = '#/projects/prj-42';
     fireEvent(window, new HashChangeEvent('hashchange'));
@@ -201,11 +199,9 @@ describe('AppShell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
     expect(drawer.classList.contains('v-drawer--open')).toBe(true);
 
-    // Navigating from the drawer lands on the page and closes the drawer. The
-    // destination sits in "More", as the reference's list puts it.
-    fireEvent.click(within(drawer).getByRole('button', { name: 'More' }));
-    fireEvent.click(within(drawer).getByRole('menuitem', { name: 'Projects' }));
-    expect(screen.getByTestId('page-projects')).toBeDefined();
+    // Navigating from the drawer lands on the page and closes the drawer.
+    fireEvent.click(within(drawer).getByRole('link', { name: 'Agent Settings' }));
+    expect(screen.getByTestId('page-settings')).toBeDefined();
     expect(drawer.classList.contains('v-drawer--open')).toBe(false);
 
     // Tapping the dimmed area closes it without navigating anywhere.
@@ -235,21 +231,12 @@ describe('AppShell', () => {
     expect(screen.queryByRole('link', { name: /Document intelligence/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
     const card = screen.getByRole('menu', { name: 'More' });
+    // "More" is the reference's short card again: three rows, nothing else.
     expect(
       within(card)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual([
-      'Files',
-      'Projects',
-      'Dashboard',
-      'Usage & cost',
-      'App Builder',
-      'Superagent operations',
-      'Model routing',
-      'MemorySoon',
-      'DataSoon',
-    ]);
+    ).toEqual(['Files', 'MemorySoon', 'DataSoon']);
   });
 
   it('routes to the AI provider settings page', () => {
