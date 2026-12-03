@@ -430,7 +430,7 @@
   line-height: 1;
   padding: 0;
   border-radius: var(--v-radius-md);
-  color: var(--v-text-muted);
+  color: var(--v-text-strong);
 }
 
 .v-chat-composer__row .v-menu__trigger:hover {
@@ -451,7 +451,7 @@
   font: inherit;
   font-size: var(--v-text-sm);
   font-weight: var(--v-weight-medium);
-  color: var(--v-text-muted);
+  color: var(--v-text-strong);
   cursor: pointer;
 }
 
@@ -469,7 +469,7 @@
   border: 0;
   border-radius: var(--v-radius-md);
   background: none;
-  color: var(--v-text-muted);
+  color: var(--v-text-strong);
   cursor: pointer;
 }
 
@@ -1453,7 +1453,7 @@
   border: 0;
   border-radius: var(--v-radius-full);
   background: none;
-  color: var(--v-text);
+  color: var(--v-text-strong);
   cursor: pointer;
 }
 

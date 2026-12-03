@@ -158,6 +158,11 @@
   --v-danger-fg: #ffffff;
 
   --v-text: var(--v-neutral-900);
+  /* Controls, not prose: the reference draws its bar icons, its plus and its
+     model chip at #111010, a step darker than body text. Measured on the
+     2026-12-03 capture: icons 16-30 luminance against the muted 89-95 this page
+     used to give the plus and the chip. */
+  --v-text-strong: #111010;
   --v-text-muted: var(--v-neutral-600);
   --v-text-faint: var(--v-neutral-500);
   --v-text-on-primary: var(--v-primary-fg);
@@ -227,6 +232,7 @@
   --v-danger-fg: var(--v-neutral-950);
 
   --v-text: #ece9e5;
+  --v-text-strong: #ffffff;
   --v-text-muted: #a9a29b;
   --v-text-faint: #837c75;
 
