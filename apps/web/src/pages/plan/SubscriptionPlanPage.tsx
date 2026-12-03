@@ -221,7 +221,9 @@ export function SubscriptionPlanPage({ deps = {} }: { readonly deps?: Subscripti
   if (state === 'loading' && overview === null) {
     return (
       <section className="plan-page" aria-busy="true">
-        <Spinner aria-label="Reading your plan" />
+        <div className="v-loading" role="status">
+          <Spinner aria-label="Reading your plan" />
+        </div>
       </section>
     );
   }

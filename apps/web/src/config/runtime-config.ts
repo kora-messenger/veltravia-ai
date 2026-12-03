@@ -131,5 +131,28 @@ export function isPackagedApp(): boolean {
  * Screens use this to say so plainly instead of showing empty lists.
  */
 export function backendReachable(): boolean {
-  return runtimeConfig().apiBaseUrl.length > 0 || !isPackagedApp();
+  return runtimeConfig().apiBaseUrl.length > 0 || (!isPackagedApp() && !isStaticHost());
+}
+
+/**
+ * Hosts that only ever serve files.
+ *
+ * "Same origin" means a backend only where something answers /api. On these
+ * hosts nothing does: a request for /api/subscriptions comes back as the host's
+ * own 404, which the client would otherwise word as a missing project. Matched
+ * by suffix on the hostname so a self-hosted proxy or the dev server (localhost,
+ * an IP, a custom domain) is never mistaken for one.
+ */
+const STATIC_HOST_SUFFIXES: readonly string[] = [
+  '.github.io',
+  '.netlify.app',
+  '.pages.dev',
+  '.vercel.app',
+];
+
+export function isStaticHost(hostname?: string): boolean {
+  const name = (
+    hostname ?? (typeof location === 'undefined' ? '' : location.hostname)
+  ).toLowerCase();
+  return STATIC_HOST_SUFFIXES.some((suffix) => name.endsWith(suffix));
 }

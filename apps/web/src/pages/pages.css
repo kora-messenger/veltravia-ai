@@ -91,10 +91,24 @@
 
 /* --- Loading / empty ---------------------------------------------------- */
 
+/* A screen that is still loading puts its spinner in the middle of the content
+ * area, both ways, as the reference does.
+ *
+ * It is laid over the content area rather than flowed inside it. A page pads
+ * itself (the plan and billing screens add their own 16px inside the shell's),
+ * and any box that sits in that flow inherits the sum, so the spinner lands off
+ * the middle by however much padding happens to be around it. Positioned against
+ * the content area (which is its containing block) it fills the area exactly,
+ * whatever the page inside does, and cannot add scroll height. */
 .v-loading {
+  position: absolute;
+  inset: 0;
   display: flex;
+  align-items: center;
   justify-content: center;
-  padding: var(--v-space-8) 0;
+  padding: 0;
+  margin: 0;
+  pointer-events: none;
 }
 
 .v-empty-wide {

@@ -1241,6 +1241,37 @@ head, its "Message credits" row and its track, with the figures printed as "—"
 With that, the sheet stands at the reference's 681dp even on a deployment where
 credits cannot be read at all.
 
+## Loading spinners sit in the middle
+
+Any screen that is still loading puts its spinner in the middle of the content area, both ways. One
+shared rule does it (`.v-loading` in `pages.css`): the box is laid over the content area
+(`position: absolute; inset: 0` against `.v-shell__content`, which is `position: relative`) instead
+of flowing inside it. Flowing inside was the bug: the plan and billing screens pad themselves by
+16px inside the shell's own padding, so any box in that flow inherited the sum and the spinner sat
+at the top-left, as in the 2026-12-03 recording. Laid over the area it fills it exactly, whatever
+the page inside does, and cannot add scroll height.
+
+Measured with every request held, at 390x844 and 1280x900: the spinner centre equals the content
+area's centre (195,450 and 790,478), offset 0,0 on plan, billing, projects, dashboard and files,
+with no vertical overflow. The lazy-screen fallback uses the same box, so a screen whose code is
+still arriving looks identical to one waiting on its data.
+
+## A host that only serves files
+
+GitHub Pages, Netlify, Cloudflare Pages and Vercel serve files and nothing else, so on those
+hostnames (`isStaticHost`, matched by suffix, so `localhost`, an IP or a custom domain never
+count) the app has no service to read from unless `runtime-config.json` names one. Two things follow:
+
+- `BackendNotice` says so once, at the top of the shell: `This page is not connected to a Veltravia
+service yet.` with the reassurance that nothing is broken or lost.
+- A bare 404 from such a host (the host's own HTML page, no error code) is worded as the missing
+  service. Before, `/api/subscriptions` returned the host's 404 and the client wrote `This project
+no longer exists`, which blamed the person's data for a deployment gap. A 404 with a real
+  `PROJECT_NOT_FOUND` code still says that.
+
+The fix is not hiding this: set the repository variable `VELTRAVIA_API_BASE_URL` (https, no trailing
+slash) and re-run the Pages workflow once a Veltravia API is deployed somewhere reachable.
+
 ## The crown in the top bar
 
 The reference capture puts a premium crown between the page title and the account control. It is

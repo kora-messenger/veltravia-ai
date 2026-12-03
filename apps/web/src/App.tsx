@@ -119,11 +119,8 @@ const UnifiedAppPage = lazy(() =>
  */
 function PagePending() {
   return (
-    <div className="v-chat__thread">
-      <p className="v-chat__thinking">
-        <Spinner size="sm" aria-label="Loading this screen" />
-        <span>Thinking</span>
-      </p>
+    <div className="v-loading" role="status">
+      <Spinner aria-label="Loading this screen" />
     </div>
   );
 }

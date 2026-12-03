@@ -96,10 +96,18 @@ describe('the workspace sheet', () => {
   });
 
   it('replaces the skeleton with the real card once credits arrive', async () => {
-    setup(() => Promise.resolve(summary()));
-    await waitFor(() => expect(screen.getByText('87.33/235')).toBeDefined());
-    expect(document.querySelector('.v-sheet__skeleton')).toBeNull();
-    expect(screen.getByText('Renews December 1', { exact: false })).toBeDefined();
+    // The card words its renewal from the real clock, so the date it shows
+    // moves every month. Only the Date is pinned: timers stay real so the
+    // credits request still resolves.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-10T16:00:00Z') });
+    try {
+      setup(() => Promise.resolve(summary()));
+      await waitFor(() => expect(screen.getByText('87.33/235')).toBeDefined());
+      expect(document.querySelector('.v-sheet__skeleton')).toBeNull();
+      expect(screen.getByText('Renews December 1', { exact: false })).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
     const bar = screen.getByRole('progressbar', { name: 'Message credits' });
     expect(bar.getAttribute('aria-valuenow')).toBe('37');
     const fill = bar.querySelector('.v-sheet__fill') as HTMLElement;

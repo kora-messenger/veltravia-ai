@@ -247,7 +247,9 @@ export function BillingPage(deps: BillingPageDeps = {}): JSX.Element {
   if (state === 'loading' && overview === null) {
     return (
       <div className="billing" aria-busy="true">
-        <Spinner aria-label="Reading your billing" />
+        <div className="v-loading" role="status">
+          <Spinner aria-label="Reading your billing" />
+        </div>
       </div>
     );
   }

@@ -249,6 +249,8 @@
 }
 
 .v-shell__content {
+  /* The containing block for a loading spinner, which fills this area. */
+  position: relative;
   flex: 1;
   padding: var(--v-space-6) var(--v-space-7);
   max-width: 100%;

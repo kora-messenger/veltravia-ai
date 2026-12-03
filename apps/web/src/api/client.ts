@@ -1,4 +1,4 @@
-import { runtimeConfig } from '../config/runtime-config.js';
+import { backendReachable, runtimeConfig } from '../config/runtime-config.js';
 /**
  * Frontend API client foundation.
  *
@@ -183,6 +183,11 @@ function friendlyMessage(status: number, code?: string): string {
   }
   if (status === 400) {
     return 'That request was not valid. Please check the entered values.';
+  }
+  if (status === 404 && code === undefined && !backendReachable()) {
+    // The host answered with its own 404 because nothing here serves /api. That
+    // is not a missing project, and saying so would blame the person's data.
+    return 'This page is not connected to a Veltravia service yet, so there is nothing to read.';
   }
   if (status === 404 || code === 'PROJECT_NOT_FOUND' || code === 'WORKSPACE_NOT_FOUND') {
     return 'This project no longer exists or could not be found.';
