@@ -83,6 +83,7 @@ export default defineConfig({
       '@veltravia/subscriptions-core': r('./subscriptions/core/src/index.ts'),
       '@veltravia/payments-core': r('./payments/core/src/index.ts'),
       '@veltravia/allocation-core': r('./allocation/core/src/index.ts'),
+      '@veltravia/app-lifecycle-core': r('./app-lifecycle/core/src/index.ts'),
       '@veltravia/account-agent-core': r('./account-agent/core/src/index.ts'),
       '@veltravia/worker-core': r('./orchestration/worker/src/index.ts'),
       '@veltravia/superagent-core': r('./orchestration/superagent/src/index.ts'),
