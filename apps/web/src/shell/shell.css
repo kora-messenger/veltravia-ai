@@ -332,7 +332,8 @@
   height: 32px;
   margin: -6px;
   border-radius: var(--v-radius-md);
-  color: var(--v-text-strong);
+  /* Gold, like the card's crown: one mark, one colour. */
+  color: var(--v-gold);
   text-decoration: none;
 }
 .v-topbar__premium:hover {

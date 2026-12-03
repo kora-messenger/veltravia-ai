@@ -57,9 +57,22 @@ describe('the website drawer', () => {
     expect(within(nav).queryByRole('link', { name: /back/i })).toBeNull();
   });
 
-  it('shows no upgrade card while the product is free', () => {
-    setup();
-    expect(screen.queryByText(/upgrade/i)).toBeNull();
+  it('carries the upgrade card, in the reference wording, as a way into the plan', () => {
+    const { view } = setup();
+    const card = view.container.querySelector('.v-drawer__upgrade') as HTMLAnchorElement | null;
+    expect(card).not.toBeNull();
+    expect(card?.textContent).toContain('Upgrade your plan');
+    expect(card?.textContent).toContain('Unlock More from Your Apps.');
+    // A poster would be a lie; this leads to the screen that exists.
+    expect(card?.getAttribute('href')).toBe('#/plan');
+    expect(card?.querySelector('svg.v-drawer__crown')).not.toBeNull();
+    // Gold, as asked. jsdom loads no stylesheet, so the rule is read from the
+    // file: the crown takes --v-gold, and the token is a gold in both themes.
+    const css = readFileSync(resolve(__dirname, './mobile-drawer.css'), 'utf8');
+    const crownRule = css.slice(css.indexOf('.v-drawer__upgrade-crown'));
+    expect(crownRule.slice(0, 160)).toContain('color: var(--v-gold)');
+    const tokens = readFileSync(resolve(__dirname, '../design/tokens.css'), 'utf8');
+    expect(tokens).toMatch(/--v-gold:\s*#b8860b/);
   });
 
   it('names the agent without an avatar and runs the destinations in one flat list', () => {
@@ -77,14 +90,22 @@ describe('the website drawer', () => {
     ).map((node) => node.textContent);
     expect(labels).toEqual([
       'New conversation',
-      'Projects',
-      'Dashboard',
-      'Usage & cost',
-      'App Builder',
-      'Superagent operations',
-      'Model routing',
-      'Settings',
+      'Workflows',
+      'Plugins',
+      'Channels',
+      'Artifacts',
+      'Agent Settings',
     ]);
+    // The four the reference has and this product does not are drawn, and say
+    // they are not ready instead of pretending to be links.
+    const soon = Array.from(document.querySelectorAll('.v-drawer__row--soon')).map(
+      (node) => node.textContent,
+    );
+    expect(soon).toEqual(['WorkflowsSoon', 'PluginsSoon', 'ChannelsSoon', 'ArtifactsSoon']);
+    expect(document.querySelectorAll('.v-drawer__row--soon[aria-disabled="true"]').length).toBe(4);
+    // Agent Settings is a real link, and it goes to the settings screen.
+    const settings = document.querySelector('.v-drawer__list a[href="#/settings"]');
+    expect(settings?.textContent).toContain('Agent Settings');
     expect(screen.getByRole('button', { name: 'New conversation' })).toBeDefined();
 
     // Chat is not a destination of its own any more; the rows above it lead in.
@@ -120,7 +141,17 @@ describe('the website drawer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
     const card = screen.getByRole('menu', { name: 'More' });
     const items = within(card).getAllByRole('menuitem');
-    expect(items.map((item) => item.textContent)).toEqual(['Files', 'MemorySoon', 'DataSoon']);
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Files',
+      'Projects',
+      'Dashboard',
+      'Usage & cost',
+      'App Builder',
+      'Superagent operations',
+      'Model routing',
+      'MemorySoon',
+      'DataSoon',
+    ]);
   });
 
   it('lists no AI tools anywhere in the drawer', () => {
@@ -319,7 +350,12 @@ describe('the website drawer', () => {
     const footer = document.querySelector('.v-drawer__foot') as HTMLElement;
     expect(footer.textContent).toContain('Personal workspace');
     // The profile line opens the workspace sheet; settings is one tap further.
-    fireEvent.click(within(footer).getByRole('button'));
+    // The bell beside it is drawn but disabled: nothing behind it yet.
+    const bell = footer.querySelector('.v-drawer__bell') as HTMLElement;
+    expect(bell).not.toBeNull();
+    expect(bell.getAttribute('aria-disabled')).toBe('true');
+    expect(bell.getAttribute('aria-label')).toMatch(/not built yet/i);
+    fireEvent.click(within(footer).getByRole('button', { name: /workspace and credits/i }));
     const sheet = document.querySelector('.v-sheet') as HTMLElement;
     expect(sheet.classList.contains('v-sheet--open')).toBe(true);
     fireEvent.click(within(sheet).getByRole('button', { name: 'Settings' }));
@@ -364,9 +400,15 @@ describe('the phone drawer', () => {
     setup();
     const nav = screen.getByRole('navigation', { name: 'Primary' });
     // Same rows either side of the breakpoint: only the frame changes.
-    for (const label of ['New conversation', 'Projects', 'Dashboard', 'Conversations']) {
+    for (const label of [
+      'New conversation',
+      'Workflows',
+      'Agent Settings',
+      'Upgrade your plan',
+      'Conversations',
+    ]) {
       const node = Array.from(
-        nav.querySelectorAll('.v-drawer__label, .v-drawer__chats-title'),
+        nav.querySelectorAll('.v-drawer__label, .v-drawer__chats-title, .v-drawer__upgrade-title'),
       ).find((candidate) => candidate.textContent === label);
       expect(node, `${label} is missing from the phone panel`).not.toBeUndefined();
     }
@@ -431,14 +473,14 @@ describe('narrowing the panel to its icons', () => {
     const nav = screen.getByRole('navigation', { name: 'Primary' });
     // The labels are visually hidden, never removed, so a screen reader still
     // hears the destinations and every row keeps its own name.
-    for (const label of ['New conversation', 'Projects', 'Dashboard']) {
+    for (const label of ['New conversation', 'Workflows', 'Agent Settings']) {
       const node = Array.from(nav.querySelectorAll('.v-drawer__row .v-drawer__label')).find(
         (candidate) => candidate.textContent === label,
       );
       expect(node, `${label} lost its label`).not.toBeUndefined();
     }
     expect(within(nav).getByRole('button', { name: 'New conversation' })).toBeDefined();
-    expect(within(nav).getByRole('link', { name: 'Projects' })).toBeDefined();
+    expect(within(nav).getByRole('link', { name: 'Agent Settings' })).toBeDefined();
   });
 
   it('is the docked column too, and survives its own re-render', () => {

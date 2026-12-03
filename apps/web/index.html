@@ -98,7 +98,7 @@
         flex: none;
         flex-direction: column;
         inline-size: 83%;
-        max-inline-size: 300px;
+        max-inline-size: 340px;
         block-size: 100dvh;
         background: var(--vb-drawer);
         border-inline-end: 1px solid var(--vb-line);
@@ -126,7 +126,8 @@
         display: flex;
         align-items: center;
         gap: 8px;
-        min-block-size: 41px;
+        /* 41px row plus 2px either side: the panel's 45px pitch. */
+        min-block-size: 45px;
       }
       .vb__main {
         display: flex;

@@ -259,14 +259,15 @@ describe('the first-paint frame', () => {
     expect(drawer).toMatch(/\.v-drawer--docked\s*{[^}]*max-inline-size:\s*300px/);
     expect(styles).toContain('@media (min-width: 901px)');
     expect(styles).toMatch(/\.vb__nav\s*{[^}]*inline-size:\s*83%/);
-    expect(styles).toMatch(/\.vb__nav\s*{[^}]*max-inline-size:\s*300px/);
+    expect(styles).toMatch(/\.vb__nav\s*{[^}]*max-inline-size:\s*340px/);
     expect(styles).toMatch(/\.vb__nav-head\s*{[^}]*min-block-size:\s*47px/);
 
-    // Navigation row pitch 41dp (a 37dp pill plus 2dp either side), the
-    // reference's rhythm; message box 100dp tall, 16px radius, 720px wide.
-    expect(block(drawer, '.v-drawer__row {')).toContain('min-height: 37px');
+    // Navigation row pitch 45dp (a 41dp pill plus 2dp either side), the
+    // reference's rhythm as measured on the 2026-12-03 capture; message box
+    // 100dp tall, 16px radius, 720px wide.
+    expect(block(drawer, '.v-drawer__row {')).toContain('min-height: 41px');
     expect(block(drawer, '.v-drawer__list > li {')).toContain('padding-block: 2px');
-    expect(styles).toMatch(/\.vb__row\s*{[^}]*min-block-size:\s*41px/);
+    expect(styles).toMatch(/\.vb__row\s*{[^}]*min-block-size:\s*45px/);
     const chat = read('./pages/chat/chat.css');
     expect(block(chat, '.v-chat-composer {')).toContain('max-width: 720px');
     expect(block(chat, '.v-chat-composer {')).toContain('border-radius: 16px');

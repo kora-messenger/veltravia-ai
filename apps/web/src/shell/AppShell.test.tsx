@@ -40,15 +40,40 @@ function renderShell() {
   );
 }
 
+/** The panel's list is the reference's; the screens this product actually has
+ *  live behind "More", so reaching one starts with opening that card. */
+function openMoreIfClosed() {
+  const more = screen.getByRole('button', { name: 'More' });
+  if (more.getAttribute('aria-expanded') !== 'true') fireEvent.click(more);
+}
+
+function navItem(name: RegExp): HTMLElement {
+  openMoreIfClosed();
+  return screen.getByRole('menuitem', { name });
+}
+
+function navTo(name: RegExp) {
+  fireEvent.click(navItem(name));
+}
+
+/** "More" carries most of this product's screens, so it is the row that
+ *  highlights when one of them is the page you are on. */
+function moreRow(): HTMLElement {
+  return screen.getByRole('button', { name: 'More' });
+}
+
 describe('AppShell', () => {
   it('renders the brand, primary navigation, and top bar', () => {
     renderShell();
     expect(screen.getByText('Veltravia')).toBeDefined();
     const nav = screen.getByRole('navigation', { name: 'Primary' });
     expect(nav).toBeDefined();
-    for (const label of ['Dashboard', 'Projects', 'Settings']) {
+    for (const label of ['Agent Settings', 'Upgrade your plan']) {
       expect(screen.getByRole('link', { name: new RegExp(label) })).toBeDefined();
     }
+    // The four the reference has and this product does not are present and
+    // disabled, not links that go nowhere.
+    expect(document.querySelectorAll('.v-drawer__row--soon').length).toBe(4);
     expect(screen.getByTestId('topbar')).toBeDefined();
   });
 
@@ -67,16 +92,15 @@ describe('AppShell', () => {
     renderShell();
     // Chat has no row of its own any more, so the route it lands on marks nothing.
     expect(document.querySelector('.v-drawer__row--active')).toBeNull();
-    fireEvent.click(screen.getByRole('link', { name: /Projects/ }));
-    expect(screen.getByRole('link', { name: /Projects/ }).getAttribute('aria-current')).toBe(
-      'page',
-    );
-    expect(screen.getByRole('link', { name: /Dashboard/ }).getAttribute('aria-current')).toBeNull();
+    navTo(/Projects/);
+    expect(moreRow().className).toContain('v-drawer__row--active');
+    expect(navItem(/Projects/).getAttribute('aria-current')).toBe('page');
+    expect(navItem(/Dashboard/).getAttribute('aria-current')).toBeNull();
   });
 
   it('keeps the dashboard reachable as its own route', () => {
     renderShell();
-    fireEvent.click(screen.getByRole('link', { name: /Dashboard/ }));
+    navTo(/Dashboard/);
     expect(window.location.hash).toBe('#/dashboard');
     expect(screen.getByTestId('page-dashboard')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeDefined();
@@ -84,15 +108,14 @@ describe('AppShell', () => {
 
   it('navigates between routes and updates the hash, title, and active state', () => {
     renderShell();
-    fireEvent.click(screen.getByRole('link', { name: /Projects/ }));
+    navTo(/Projects/);
     expect(window.location.hash).toBe('#/projects');
     expect(screen.getByTestId('page-projects')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Projects' })).toBeDefined();
-    expect(screen.getByRole('link', { name: /Projects/ }).getAttribute('aria-current')).toBe(
-      'page',
-    );
+    expect(moreRow().className).toContain('v-drawer__row--active');
 
-    fireEvent.click(screen.getByRole('link', { name: /Settings/ }));
+    // Settings is a row of the list itself now, as "Agent Settings".
+    fireEvent.click(screen.getByRole('link', { name: 'Agent Settings' }));
     expect(window.location.hash).toBe('#/settings');
     expect(screen.getByTestId('page-settings')).toBeDefined();
   });
@@ -102,7 +125,7 @@ describe('AppShell', () => {
     window.location.hash = '#/settings';
     fireEvent(window, new HashChangeEvent('hashchange'));
     expect(screen.getByTestId('page-settings')).toBeDefined();
-    expect(screen.getByRole('link', { name: /Settings/ }).getAttribute('aria-current')).toBe(
+    expect(screen.getByRole('link', { name: 'Agent Settings' }).getAttribute('aria-current')).toBe(
       'page',
     );
   });
@@ -113,9 +136,9 @@ describe('AppShell', () => {
     fireEvent(window, new HashChangeEvent('hashchange'));
     expect(screen.getByTestId('page-project-detail')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Project details' })).toBeDefined();
-    expect(screen.getByRole('link', { name: /Projects/ }).getAttribute('aria-current')).toBe(
-      'page',
-    );
+    // The row lives behind "More" now, so the highlight is checked there.
+    expect(moreRow().className).toContain('v-drawer__row--active');
+    expect(navItem(/Projects/).getAttribute('aria-current')).toBe('page');
 
     window.location.hash = '#/projects';
     fireEvent(window, new HashChangeEvent('hashchange'));
@@ -128,9 +151,8 @@ describe('AppShell', () => {
     fireEvent(window, new HashChangeEvent('hashchange'));
     expect(screen.getByTestId('page-project-workspace')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Workspace' })).toBeDefined();
-    expect(screen.getByRole('link', { name: /Projects/ }).getAttribute('aria-current')).toBe(
-      'page',
-    );
+    expect(moreRow().className).toContain('v-drawer__row--active');
+    expect(navItem(/Projects/).getAttribute('aria-current')).toBe('page');
 
     window.location.hash = '#/projects/prj-42';
     fireEvent(window, new HashChangeEvent('hashchange'));
@@ -179,8 +201,10 @@ describe('AppShell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
     expect(drawer.classList.contains('v-drawer--open')).toBe(true);
 
-    // Navigating from the drawer lands on the page and closes the drawer.
-    fireEvent.click(within(drawer).getByRole('link', { name: 'Projects' }));
+    // Navigating from the drawer lands on the page and closes the drawer. The
+    // destination sits in "More", as the reference's list puts it.
+    fireEvent.click(within(drawer).getByRole('button', { name: 'More' }));
+    fireEvent.click(within(drawer).getByRole('menuitem', { name: 'Projects' }));
     expect(screen.getByTestId('page-projects')).toBeDefined();
     expect(drawer.classList.contains('v-drawer--open')).toBe(false);
 
@@ -215,7 +239,17 @@ describe('AppShell', () => {
       within(card)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Files', 'MemorySoon', 'DataSoon']);
+    ).toEqual([
+      'Files',
+      'Projects',
+      'Dashboard',
+      'Usage & cost',
+      'App Builder',
+      'Superagent operations',
+      'Model routing',
+      'MemorySoon',
+      'DataSoon',
+    ]);
   });
 
   it('routes to the AI provider settings page', () => {

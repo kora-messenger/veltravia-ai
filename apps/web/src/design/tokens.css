@@ -163,6 +163,10 @@
      2026-12-03 capture: icons 16-30 luminance against the muted 89-95 this page
      used to give the plus and the chip. */
   --v-text-strong: #111010;
+  /* Gold, for the crown. #b8860b rather than a brighter #d4af37: the brighter
+     gold sits at about 2.5:1 on this warm surface, under the 3:1 a meaningful
+     icon needs, while this one clears it at 3.1:1 and still reads as gold. */
+  --v-gold: #b8860b;
   --v-text-muted: var(--v-neutral-600);
   --v-text-faint: var(--v-neutral-500);
   --v-text-on-primary: var(--v-primary-fg);
@@ -233,6 +237,7 @@
 
   --v-text: #ece9e5;
   --v-text-strong: #ffffff;
+  --v-gold: #e5c76b;
   --v-text-muted: #a9a29b;
   --v-text-faint: #837c75;
 

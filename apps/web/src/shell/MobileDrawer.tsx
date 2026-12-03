@@ -45,15 +45,6 @@ const MORE_CARD_INSET = 11;
  * This list is the whole navigation now that the desktop shows the same panel,
  * so it is the old sidebar's everyday set plus the ones the drawer had.
  */
-const PRIMARY_IDS = [
-  'projects',
-  'dashboard',
-  'usage',
-  'builder',
-  'operations',
-  'model-routing',
-  'settings',
-] as const;
 
 const glyph = (children: ReactNode) => (
   <svg viewBox="0 0 24 24" className="v-drawer__icon" aria-hidden="true">
@@ -161,6 +152,28 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M6 8.2v3.3a3 3 0 0 0 3 3h6a3 3 0 0 1 3 3v-.8" />
     </>,
   ),
+  /* The reference's own four rows. Nothing stands behind them in this product
+     yet, so they are drawn disabled with "Soon" rather than as links. */
+  workflows: glyph(
+    <>
+      <rect x="3.5" y="4.5" width="6.5" height="5.5" rx="1.4" />
+      <rect x="14" y="14" width="6.5" height="5.5" rx="1.4" />
+      <path d="M10 7.2h4.2a2 2 0 0 1 2 2v4.8" />
+    </>,
+  ),
+  plugins: glyph(<path d="M9.5 4.5v3M14.5 4.5v3M7 7.5h10v5a5 5 0 0 1-10 0Z M9 17v2.5M15 17v2.5" />),
+  channels: glyph(
+    <>
+      <path d="M4.5 6.5h15v9h-9l-4 3.5v-3.5h-2Z" />
+      <path d="M8.5 11h7" />
+    </>,
+  ),
+  artifacts: glyph(
+    <>
+      <path d="M12 3.5 20 8v8l-8 4.5L4 16V8Z" />
+      <path d="M4 8l8 4.5L20 8M12 12.5v8" />
+    </>,
+  ),
   settings: glyph(
     <>
       <circle cx="12" cy="12" r="3" />
@@ -225,6 +238,38 @@ const DATA_GLYPH = glyph(
     <path d="M3.5 10h17M9.5 10v9" />
   </>,
 );
+/* The reference's crown, on the upgrade card: same proportions as the one in
+   the top bar, drawn on this panel's grid. */
+const CROWN_GLYPH = (
+  <svg viewBox="0 0 24 24" className="v-drawer__crown" aria-hidden="true">
+    <path
+      d="M5.8 18.2 4.1 7.9l4.6 3.4L12 5.8l3.3 5.5 4.6-3.4-1.7 10.3Z"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/* A bell for the footer. There is no notification system behind it yet, so the
+   control is drawn disabled rather than pretending to open something. */
+const BELL_GLYPH = (
+  <svg viewBox="0 0 24 24" className="v-drawer__bell-icon" aria-hidden="true">
+    <g
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M6.5 10a5.5 5.5 0 0 1 11 0c0 3.4.8 4.9 1.5 5.8H5c.7-.9 1.5-2.4 1.5-5.8Z" />
+      <path d="M10 19a2.2 2.2 0 0 0 4 0" />
+    </g>
+  </svg>
+);
+
 const DOTS_GLYPH = (
   <svg viewBox="0 0 24 24" className="v-drawer__icon" aria-hidden="true" fill="currentColor">
     <circle cx="12" cy="5.5" r="1.6" />
@@ -248,10 +293,22 @@ export interface MobileDrawerProps {
   readonly onClose: () => void;
 }
 
+const NAV_ROWS: readonly {
+  readonly label: string;
+  readonly glyph: ReactNode;
+  readonly routeId: string | null;
+}[] = [
+  { label: 'Workflows', glyph: ICONS.workflows, routeId: null },
+  { label: 'Plugins', glyph: ICONS.plugins, routeId: null },
+  { label: 'Channels', glyph: ICONS.channels, routeId: null },
+  { label: 'Artifacts', glyph: ICONS.artifacts, routeId: null },
+  { label: 'Agent Settings', glyph: ICONS.settings, routeId: 'settings' },
+];
+
 const routeById = (id: string): RouteDef | null => ROUTES.find((route) => route.id === id) ?? null;
 
 /** The destinations a person reaches for daily, resolved from the one route list. */
-const primaryRoutes = PRIMARY_IDS.flatMap((id) => routeById(id) ?? []);
+const navRoute = (id: string): RouteDef | null => routeById(id);
 
 /**
  * What the reference keeps behind "More": Files, Memory and Data, in that order,
@@ -259,7 +316,16 @@ const primaryRoutes = PRIMARY_IDS.flatMap((id) => routeById(id) ?? []);
  * listed but marked, because Veltravia has nothing behind them yet.
  */
 const MORE_ITEMS = [
+  /* The reference keeps Files, Memory and Data here. The screens this product
+     actually has live here too, since the panel's own list is the reference's:
+     nothing that works is reachable only through a row that does not. */
   { label: 'Files', glyph: FILES_GLYPH, routeId: 'files' },
+  { label: 'Projects', glyph: ICONS.projects, routeId: 'projects' },
+  { label: 'Dashboard', glyph: ICONS.dashboard, routeId: 'dashboard' },
+  { label: 'Usage & cost', glyph: ICONS.usage, routeId: 'usage' },
+  { label: 'App Builder', glyph: ICONS.builder, routeId: 'builder' },
+  { label: 'Superagent operations', glyph: ICONS.operations, routeId: 'operations' },
+  { label: 'Model routing', glyph: ICONS['model-routing'], routeId: 'model-routing' },
   { label: 'Memory', glyph: MEMORY_GLYPH, routeId: null },
   { label: 'Data', glyph: DATA_GLYPH, routeId: null },
 ] as const;
@@ -396,7 +462,7 @@ export function MobileDrawer({
     onClose();
   };
 
-  const row = (route: RouteDef) => {
+  const row = (route: RouteDef, label: string = route.title) => {
     const active = route.id === activeRouteId;
     return (
       <li key={route.id}>
@@ -410,11 +476,16 @@ export function MobileDrawer({
           }}
         >
           {ICONS[route.id] ?? ICONS.settings}
-          <span className="v-drawer__label">{route.title}</span>
+          <span className="v-drawer__label">{label}</span>
         </a>
       </li>
     );
   };
+
+  /* The row that holds the page you are on. With the reference's list in place,
+     most of this product's screens sit behind "More", so the card's own row has
+     to carry the highlight or the panel shows none. */
+  const moreHoldsActive = MORE_ITEMS.some((item) => item.routeId === activeRouteId);
 
   const startConversation = () => {
     onNewChat();
@@ -660,14 +731,37 @@ export function MobileDrawer({
                 <span className="v-drawer__label">New conversation</span>
               </button>
             </li>
-            {primaryRoutes.map(row)}
+            {NAV_ROWS.map((item) => {
+              if (item.routeId === null) {
+                return (
+                  <li key={item.label}>
+                    <button
+                      type="button"
+                      className="v-drawer__row v-drawer__row--soon"
+                      aria-disabled="true"
+                      title={`${item.label} is not built yet`}
+                    >
+                      {item.glyph}
+                      <span className="v-drawer__label">{item.label}</span>
+                      <span className="v-drawer__soon">Soon</span>
+                    </button>
+                  </li>
+                );
+              }
+              const route = navRoute(item.routeId);
+              return route === null ? null : row(route, item.label);
+            })}
           </ul>
 
           <div className="v-drawer__more-wrap" ref={moreWrap}>
             <button
               ref={moreButton}
               type="button"
-              className={moreOpen ? 'v-drawer__row v-drawer__row--active' : 'v-drawer__row'}
+              className={
+                moreOpen || moreHoldsActive
+                  ? 'v-drawer__row v-drawer__row--active'
+                  : 'v-drawer__row'
+              }
               aria-expanded={moreOpen}
               aria-haspopup="menu"
               onClick={() => setMoreOpen((value) => !value)}
@@ -705,6 +799,7 @@ export function MobileDrawer({
                     <a
                       key={item.label}
                       role="menuitem"
+                      aria-current={item.routeId === activeRouteId ? 'page' : undefined}
                       className="v-drawer__more-item"
                       href={`#/${item.routeId}`}
                       onClick={(event) => {
@@ -813,6 +908,28 @@ export function MobileDrawer({
           </section>
         </div>
 
+        {/* The reference pins its upgrade card here, above the footer. This one
+            leads to the plan screen, so it is a way in rather than a poster. */}
+        <div className="v-drawer__upgrade-wrap">
+          <a
+            className="v-drawer__upgrade"
+            href="#/plan"
+            onClick={(event) => {
+              event.preventDefault();
+              const plan = routeById('plan');
+              if (plan !== null) go(plan);
+            }}
+          >
+            <span className="v-drawer__upgrade-text">
+              <span className="v-drawer__upgrade-title">Upgrade your plan</span>
+              <span className="v-drawer__upgrade-sub">Unlock More from Your Apps.</span>
+            </span>
+            <span className="v-drawer__upgrade-crown" aria-hidden="true">
+              {CROWN_GLYPH}
+            </span>
+          </a>
+        </div>
+
         <footer className="v-drawer__foot">
           {/* The reference's footer is the workspace, not just a name: a 43dp
               rounded square carrying the workspace's two letters, the workspace
@@ -832,6 +949,15 @@ export function MobileDrawer({
               <span className="v-drawer__workspace-name">{workspaceName}</span>
               <span className="v-drawer__workspace-owner">{ownerName ?? 'Not signed in'}</span>
             </span>
+          </button>
+          <button
+            type="button"
+            className="v-drawer__bell"
+            aria-disabled="true"
+            title="Notifications are not built yet"
+            aria-label="Notifications, not built yet"
+          >
+            {BELL_GLYPH}
           </button>
         </footer>
       </nav>

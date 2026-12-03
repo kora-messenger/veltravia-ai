@@ -39,9 +39,10 @@
   display: flex;
   flex-direction: column;
   width: 83%;
-  /* Base44's panel is 300dp (measured, 83% of a 360dp phone) and stays 300dp on
-     a larger screen instead of growing with it. */
-  max-width: 300px;
+  /* The reference's panel is 83% of the phone and grows with it: 321 css at 390,
+     which is what the 2026-12-03 capture measures. The cap only stops it
+     swallowing a tablet. */
+  max-width: 340px;
   background: var(--v-drawer-surface, var(--v-surface));
   color: var(--v-text);
   outline: none;
@@ -168,7 +169,7 @@
      insets are taken out here rather than left to the margins. */
   width: calc(100% - 12px);
   margin: 0 6px;
-  min-height: 37px;
+  min-height: 41px;
   padding: 0 6px 0 14px;
   border-radius: 10px;
   border: 0;
@@ -564,6 +565,9 @@
    rather than the app's cool border. */
 .v-drawer__foot {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   /* 15 + the 43dp workspace tile + 14 + the rule = 73dp, the reference's
      footer band. */
   padding: 15px 13px calc(var(--v-safe-bottom, 0px) + 14px);
@@ -621,7 +625,8 @@
 .v-drawer__workspace-owner {
   font-size: 15px;
   line-height: 20px;
-  color: var(--v-text-muted);
+  /* Ink, not muted: the reference draws this line dark (#151414 measured). */
+  color: var(--v-drawer-ink, var(--v-text));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -647,7 +652,8 @@
 }
 
 .v-drawer__workspace {
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   border: 0;
   background: transparent;
   font: inherit;
@@ -1224,4 +1230,105 @@
     inline-size: 60px;
     max-inline-size: 60px;
   }
+}
+
+/* ---------------------- The upgrade card ---------------------------- */
+/* Measured on the reference capture: a white card 298 x 65.5 css at 12.8 from
+ * the panel's edge, pinned above the footer, its crown orange (#fb8f41) at the
+ * right. The card is a way in to the plan screen, so it is a link. */
+.v-drawer__upgrade-wrap {
+  flex: none;
+  padding: 0 12px 10px;
+}
+
+.v-drawer__upgrade {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--v-drawer-edge, var(--v-border));
+  border-radius: 12px;
+  background: var(--v-surface);
+  color: var(--v-drawer-ink, var(--v-text));
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.v-drawer__upgrade:active {
+  background: var(--v-surface-hover);
+}
+
+.v-drawer__upgrade-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.v-drawer__upgrade-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.v-drawer__upgrade-sub {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--v-drawer-ink, var(--v-text));
+  opacity: 0.72;
+}
+
+.v-drawer__upgrade-crown {
+  flex: none;
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--v-gold);
+}
+
+.v-drawer__crown {
+  width: 20px;
+  height: 20px;
+}
+
+/* ------------------------- The footer bell -------------------------- */
+/* Drawn, and disabled: this build has no notifications to open, so it says so
+ * in its name rather than being a button that does nothing. */
+.v-drawer__bell {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--v-drawer-ink, var(--v-text));
+  opacity: 0.55;
+  cursor: default;
+}
+
+.v-drawer__bell-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* A row the reference has and this product does not: it reads as a row, and it
+ * says what it is, rather than being a link that goes nowhere. */
+.v-drawer__row--soon {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.v-drawer__soon {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--v-drawer-ink, var(--v-text));
+  opacity: 0.7;
 }
