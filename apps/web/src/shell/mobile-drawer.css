@@ -105,8 +105,18 @@
 .v-drawer__pinned {
   flex: none;
   /* 8dp below the head's rule and 8dp above the first row, so the agent card
-     sits on the same 41dp rhythm as the rows under it. */
-  padding: 8px 12px 8px;
+     sits on the same 41dp rhythm as the rows under it. No side padding here:
+     the agent takes its own 12dp and "New conversation" is a row of the list,
+     which carries its own 6dp insets. */
+  padding: 8px 0 8px;
+}
+.v-drawer__agent-row {
+  padding: 0 12px;
+}
+/* 6dp, so the 2dp the row's <li> carries makes the reference's 8dp between the
+   agent card and the row under it. */
+.v-drawer__list.v-drawer__list--new {
+  margin-top: 6px;
 }
 /* The agent line is the name and nothing else: the reference's avatar square
    and its glyph are gone, so the name is the only thing in the card. It is

@@ -1007,7 +1007,12 @@ the agent is a card rather than a bare row, the way the reference draws it:
 315 × 42dp with 6dp corners and a hairline border on the panel's own colour
 (`--v-drawer-edge`), a 26dp round avatar in the app's accent blue (#3B51E5, the
 reference's #3950E5) carrying a white gear, and the agent's name 62dp in from
-the card's left edge. "New conversation" follows 15dp below it.
+the card's left edge. "New conversation" follows 15dp below it, and it is drawn
+inside the pinned top rather than in the scrolling list: starting a conversation
+is not something you scroll to find, so it holds under the agent card while the
+destinations and the conversation list move beneath it. Its geometry is a list
+row's (312dp wide, 6dp in, a 37dp pill on the 41dp pitch), which keeps it on the
+same column as the rows it sits above.
 
 Sizes are measured from the captures rather than chosen: the panel is 83% of
 the viewport (341dp of 411dp), its surface is the reference's warm off-white

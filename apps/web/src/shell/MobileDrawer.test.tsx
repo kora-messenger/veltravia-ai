@@ -83,19 +83,22 @@ describe('the website drawer', () => {
     expect(agentLine?.querySelector('.v-drawer__agent-avatar')).toBeNull();
     expect(agentLine?.querySelector('svg')).toBeNull();
 
-    // "New conversation" is a row of the same list, in the same column as every
-    // destination, rather than its own block above them.
+    // The destinations run in one flat list, every row on the same column.
     const labels = Array.from(
-      document.querySelectorAll('.v-drawer__list:not([hidden]) .v-drawer__row .v-drawer__label'),
+      document.querySelectorAll(
+        '.v-drawer__scroll .v-drawer__list:not([hidden]) .v-drawer__row .v-drawer__label',
+      ),
     ).map((node) => node.textContent);
-    expect(labels).toEqual([
-      'New conversation',
+    expect(labels).toEqual(['Workflows', 'Plugins', 'Channels', 'Artifacts', 'Agent Settings']);
+
+    // "New conversation" is not one of them: it holds in the panel's fixed top
+    // under the agent card, so it stays put while the list under it scrolls.
+    const pinned = document.querySelector('.v-drawer__pinned');
+    const pinnedRows = Array.from(pinned?.querySelectorAll('.v-drawer__row') ?? []);
+    expect(pinnedRows.map((node) => node.textContent)).toEqual(['New conversation']);
+    expect(document.querySelector('.v-drawer__scroll .v-drawer__row')?.textContent).toContain(
       'Workflows',
-      'Plugins',
-      'Channels',
-      'Artifacts',
-      'Agent Settings',
-    ]);
+    );
     // The four the reference has and this product does not are drawn, and say
     // they are not ready instead of pretending to be links.
     const soon = Array.from(document.querySelectorAll('.v-drawer__row--soon')).map(

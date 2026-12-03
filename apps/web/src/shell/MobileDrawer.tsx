@@ -688,36 +688,44 @@ export function MobileDrawer({
         </header>
 
         <div className="v-drawer__pinned">
-          <a
-            className="v-drawer__agent"
-            href="#/settings"
-            onClick={(event) => {
-              event.preventDefault();
-              const settings = routeById('settings');
-              if (settings !== null) go(settings);
-            }}
-          >
-            {profile.loading ? (
-              <span
-                className="v-drawer__bone"
-                style={{ inlineSize: 96 }}
-                aria-hidden="true"
-                data-loading="true"
-              />
-            ) : (
-              <span className="v-drawer__agent-name">{profile.agentName}</span>
-            )}
-          </a>
-        </div>
+          <div className="v-drawer__agent-row">
+            <a
+              className="v-drawer__agent"
+              href="#/settings"
+              onClick={(event) => {
+                event.preventDefault();
+                const settings = routeById('settings');
+                if (settings !== null) go(settings);
+              }}
+            >
+              {profile.loading ? (
+                <span
+                  className="v-drawer__bone"
+                  style={{ inlineSize: 96 }}
+                  aria-hidden="true"
+                  data-loading="true"
+                />
+              ) : (
+                <span className="v-drawer__agent-name">{profile.agentName}</span>
+              )}
+            </a>
+          </div>
 
-        <div className="v-drawer__scroll">
-          <ul className="v-drawer__list">
+          {/* Starting a conversation is not something you scroll to find: the
+              reference holds this row under the agent while the list under it
+              moves, so it is drawn here, outside the scrolling middle. */}
+          <ul className="v-drawer__list v-drawer__list--new">
             <li>
               <button type="button" className="v-drawer__row" onClick={startConversation}>
                 {PLUS_GLYPH}
                 <span className="v-drawer__label">New conversation</span>
               </button>
             </li>
+          </ul>
+        </div>
+
+        <div className="v-drawer__scroll">
+          <ul className="v-drawer__list">
             {NAV_ROWS.map((item) => {
               if (item.routeId === null) {
                 return (
