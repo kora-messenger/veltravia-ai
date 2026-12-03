@@ -612,6 +612,26 @@
   overflow-y: auto;
 }
 
+/* The same panel, hung from the right edge of its control: a chip near the right
+ * of a phone row cannot open a 17rem panel to the right of itself without
+ * leaving the screen. */
+.v-menu__panel--above-end {
+  top: auto;
+  bottom: calc(100% + var(--v-space-2));
+  left: auto;
+  right: 0;
+  min-width: 17rem;
+  max-width: calc(100vw - var(--v-space-6));
+  padding: var(--v-space-1);
+  border-radius: var(--v-radius-lg);
+}
+
+.v-menu__panel--above-end .v-menu__item {
+  min-height: 46px;
+  gap: var(--v-space-3);
+  padding: var(--v-space-2) var(--v-space-3);
+}
+
 .v-menu__panel--above-start .v-menu__item {
   min-height: 46px;
   gap: var(--v-space-3);

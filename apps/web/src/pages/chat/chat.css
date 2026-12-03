@@ -60,7 +60,7 @@
      welcome, which the reference draws as a headline. */
   font-size: clamp(1.625rem, 7.85vw, 2.02rem);
   font-weight: var(--v-weight-semibold);
-  line-height: 1.3;
+  line-height: 1.12;
   letter-spacing: -0.02em;
   color: var(--v-text);
 }
@@ -401,7 +401,7 @@
   display: flex;
   align-items: center;
   gap: var(--v-space-1);
-  min-height: 44px;
+  min-height: 42px;
   padding-top: var(--v-space-3);
 }
 
@@ -423,9 +423,9 @@
 /* The attachment menu trigger arrives as a ghost button; inside this row it has
    to match the other icon controls exactly, or the row reads as ragged. */
 .v-chat-composer__row .v-menu__trigger {
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
   min-height: 0;
   line-height: 1;
   padding: 0;
@@ -464,8 +464,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border: 0;
   border-radius: var(--v-radius-md);
   background: none;
@@ -487,11 +487,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   /* The same dark square as the waveform control, so the row does not change
      colour when text arrives: the glyph turns into the white up arrow and the
      plain microphone beside it goes away. */
@@ -517,12 +517,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
   border: 0;
-  /* Near-black square with soft corners, as in the image. */
-  border-radius: 10px;
+  /* Near-black square with soft corners, as in the image; the same corner as
+     the send square that replaces it, so the control does not change shape
+     when text arrives. */
+  border-radius: 8px;
   background: #0f0e0e;
   color: #ffffff;
   cursor: pointer;
@@ -683,7 +685,7 @@
   }
 
   .v-chat__footer {
-    padding: var(--v-space-2) var(--v-space-3) var(--v-space-3);
+    padding: var(--v-space-2) var(--v-space-2) var(--v-space-3);
   }
 }
 

@@ -14,7 +14,7 @@ export interface WebLandingProps {
 export function WebLanding({ name }: WebLandingProps) {
   return (
     <div className="v-chat__hero">
-      <BrandMark size={72} decorative />
+      <BrandMark size={80} decorative />
       <h1 className="v-chat__greeting">
         {name === null ? 'Hey there,' : `Hey ${name},`}
         <span className="v-chat__greeting-line">what should we build?</span>

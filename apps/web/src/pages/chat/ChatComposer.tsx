@@ -433,6 +433,15 @@ export function ChatComposer({
             ]}
           />
 
+          <div className="v-chat-composer__spacer" />
+
+          {/* Right side of the row, exactly as asked:
+              - an empty box shows TWO controls, the plain microphone and the
+                filled square;
+              - once there is text only the microphone goes, and the square in the
+                same place becomes the send control;
+              - an attachment changes nothing: only typing counts here.
+            The microphone is absent only where the browser cannot dictate. */}
           {/* The chip says what will answer: the pinned model, or Automatic when
             the router decides. Choosing one pins it for this person. */}
           <Menu
@@ -443,7 +452,7 @@ export function ChatComposer({
               </>
             }
             triggerLabel={`Model: ${providerLabel}. ${providerDetail}`}
-            placement="above-start"
+            placement="above-end"
             items={[
               {
                 id: 'auto',
@@ -465,15 +474,6 @@ export function ChatComposer({
             ]}
           />
 
-          <div className="v-chat-composer__spacer" />
-
-          {/* Right side of the row, exactly as asked:
-              - an empty box shows TWO controls, the plain microphone and the
-                filled square;
-              - once there is text only the microphone goes, and the square in the
-                same place becomes the send control;
-              - an attachment changes nothing: only typing counts here.
-            The microphone is absent only where the browser cannot dictate. */}
           {dictation && !typed && (
             <button
               type="button"

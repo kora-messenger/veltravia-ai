@@ -43,7 +43,7 @@ export interface MenuItemDef {
  * its own trigger: it is anchored to that button, not to a bar around it, and is
  * sized for a short list of plain rows rather than for long labels.
  */
-export type MenuPlacement = 'below-end' | 'above-start' | 'compact-above-start';
+export type MenuPlacement = 'below-end' | 'above-start' | 'above-end' | 'compact-above-start';
 
 export interface MenuProps {
   /** The trigger element (rendered as-is inside a button). */
@@ -187,9 +187,11 @@ export function Menu({ trigger, triggerLabel, items, placement = 'below-end' }: 
           className={
             placement === 'above-start'
               ? 'v-menu__panel v-menu__panel--above-start'
-              : placement === 'compact-above-start'
-                ? 'v-menu__panel v-menu__panel--compact'
-                : 'v-menu__panel'
+              : placement === 'above-end'
+                ? 'v-menu__panel v-menu__panel--above-end'
+                : placement === 'compact-above-start'
+                  ? 'v-menu__panel v-menu__panel--compact'
+                  : 'v-menu__panel'
           }
           onKeyDown={handleMenuKeyDown}
         >

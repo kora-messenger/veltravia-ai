@@ -22,7 +22,7 @@ const base = (size: number) => ({
   focusable: 'false' as const,
 });
 
-export function PlusIcon({ size = 20 }: IconProps) {
+export function PlusIcon({ size = 16 }: IconProps) {
   return (
     <svg {...base(size)}>
       <path d="M12 5v14M5 12h14" />
@@ -30,7 +30,7 @@ export function PlusIcon({ size = 20 }: IconProps) {
   );
 }
 
-export function MicIcon({ size = 20 }: IconProps) {
+export function MicIcon({ size = 18 }: IconProps) {
   return (
     <svg {...base(size)}>
       <rect x="9" y="3" width="6" height="11" rx="3" />
