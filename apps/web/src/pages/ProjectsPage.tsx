@@ -105,7 +105,14 @@ export function ProjectsPage() {
             Every application you own, what state it is in, and where it last deployed.
           </p>
         </div>
-        <Button onClick={() => setCreateOpen(true)}>New application</Button>
+        <div className="v-page-header__actions">
+          {/* Trash is a destination of its own (Step 64): the applications list
+              shows what is alive, and deleted work is found here. */}
+          <Button variant="ghost" onClick={() => navigateToHash('#/trash')}>
+            Trash
+          </Button>
+          <Button onClick={() => setCreateOpen(true)}>New application</Button>
+        </div>
       </header>
 
       <div className="v-filter" role="group" aria-label="Filter applications by state">

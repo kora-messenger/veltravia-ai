@@ -105,6 +105,7 @@ const ExportPage = lazy(() =>
 const SyncPage = lazy(() =>
   import('./pages/sync/SyncPage').then((module) => ({ default: module.SyncPage })),
 );
+const TrashPage = lazy(() => import('./pages/TrashPage').then((m) => ({ default: m.TrashPage })));
 const AppLifecyclePage = lazy(() =>
   import('./pages/AppLifecyclePage').then((module) => ({ default: module.AppLifecyclePage })),
 );
@@ -145,6 +146,8 @@ export function App() {
                         return <DashboardPage />;
                       case 'projects':
                         return <ProjectsPage />;
+                      case 'trash':
+                        return <TrashPage />;
                       case 'integrations':
                         return <IntegrationsPage />;
                       case 'files':

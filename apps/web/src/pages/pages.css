@@ -31,6 +31,13 @@
   color: var(--v-text);
 }
 
+.v-page-header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-2);
+  flex-wrap: wrap;
+}
+
 .v-page-header__description {
   margin: var(--v-space-1) 0 0;
   max-width: 44rem;
@@ -350,6 +357,11 @@
 
   .v-page-header .v-button {
     width: 100%;
+  }
+
+  .v-page-header__actions {
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .v-project-grid {

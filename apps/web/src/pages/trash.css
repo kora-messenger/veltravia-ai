@@ -1,0 +1,224 @@
+/**
+ * Trash (Step 64).
+ *
+ * A list of what was deleted, with the two facts that decide everything: when it
+ * was deleted and how long is left. Cards on a wide screen, one column on a phone,
+ * and the actions at the bottom of each card where a thumb reaches them.
+ */
+
+.v-trash {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px clamp(16px, 4vw, 40px) 48px;
+  max-width: 1120px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.v-trash__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.v-trash__title {
+  margin: 0;
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: 650;
+  color: var(--v-text);
+}
+
+.v-trash__subtitle {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--v-text-muted);
+  max-width: 62ch;
+}
+
+.v-trash__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  align-items: end;
+  padding: 14px;
+  border: 1px solid var(--v-border);
+  border-radius: 12px;
+  background: var(--v-surface);
+}
+
+.v-trash__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.v-trash__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--v-text-muted);
+}
+
+.v-trash__apply {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.v-trash__notice {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 21px;
+  border: 1px solid transparent;
+}
+
+.v-trash__notice--ok {
+  background: var(--v-success-soft, #e7f6ec);
+  border-color: var(--v-success-border, #bfe5cb);
+  color: var(--v-text);
+}
+
+.v-trash__notice--warn {
+  background: var(--v-warning-soft, #fdf3e3);
+  border-color: var(--v-warning-border, #f0d9ae);
+  color: var(--v-text);
+}
+
+.v-trash__notice--error {
+  background: var(--v-danger-soft, #fdeaea);
+  border-color: var(--v-danger-border, #f3c9c9);
+  color: var(--v-text);
+}
+
+.v-trash__loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 0;
+  color: var(--v-text-muted);
+  font-size: 14px;
+}
+
+.v-trash__count {
+  margin: 0;
+  font-size: 13px;
+  color: var(--v-text-muted);
+}
+
+.v-trash__policy {
+  color: var(--v-text-muted);
+}
+
+.v-trash__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+}
+
+.v-trash__card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--v-border);
+  border-radius: 14px;
+  background: var(--v-surface);
+}
+
+.v-trash__card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.v-trash__name {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 650;
+  color: var(--v-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v-trash__description {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--v-text-muted);
+}
+
+.v-trash__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  margin: 0;
+}
+
+.v-trash__facts dt {
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--v-text-muted);
+}
+
+.v-trash__facts dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--v-text);
+  overflow-wrap: anywhere;
+}
+
+.v-trash__warning {
+  margin: 0;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--v-text);
+  background: var(--v-warning-soft, #fdf3e3);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.v-trash__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.v-trash__no-action {
+  font-size: 13px;
+  color: var(--v-text-muted);
+}
+
+@media (max-width: 560px) {
+  .v-trash {
+    padding: 16px 12px 40px;
+  }
+
+  .v-trash__list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .v-trash__facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .v-trash__actions > * {
+    flex: 1 1 auto;
+  }
+}
