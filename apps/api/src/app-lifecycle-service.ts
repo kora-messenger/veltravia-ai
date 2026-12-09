@@ -20,17 +20,27 @@
 import {
   AppLifecycleManager,
   InMemoryAppLifecycleStore,
+  InMemoryAppTrashStore,
+  resolveTrashPolicy,
   type AppDeploymentPort,
   type AppLifecycleStore,
   type AppLimitPort,
   type AppRole,
+  type AppTrashStore,
+  type TrashPolicy,
 } from '@veltravia/app-lifecycle-core';
 import type { ProjectEngine } from '@veltravia/project-core';
+
+import { trashSweepIntervalSeconds } from './trash-sweep.js';
 
 export interface AppLifecycleServiceOptions {
   readonly projects: ProjectEngine;
   /** Durable store when the deployment has a database. */
   readonly store?: AppLifecycleStore | undefined;
+  /** Durable Trash store when the deployment has a database. */
+  readonly trashStore?: AppTrashStore | undefined;
+  /** Retention policy; defaults to the configured one. */
+  readonly trashPolicy?: TrashPolicy | undefined;
   /** Absent means no hosting provider is connected, which is the truth today. */
   readonly deployments?: AppDeploymentPort | undefined;
   readonly env?: NodeJS.ProcessEnv | undefined;
@@ -44,6 +54,11 @@ export interface AppLifecycleService {
   readonly deploymentProvider: string | null;
   /** The configured ceiling, or null when this deployment enforces none. */
   readonly applicationCeiling: number | null;
+  /** The retention policy the Trash screens and the sweep both read. */
+  readonly trashPolicy: TrashPolicy;
+  /** Whether the purge timer is armed in this process, and at what interval. */
+  readonly trashSweepEnabled: boolean;
+  readonly trashSweepIntervalSeconds: number;
 }
 
 /**
@@ -80,16 +95,35 @@ export function createAppLifecycleService(
   const ceiling = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 
   const store = options.store ?? new InMemoryAppLifecycleStore();
+  const trash = options.trashStore ?? new InMemoryAppTrashStore();
+  const trashPolicy = options.trashPolicy ?? resolveTrashPolicy(env);
   const limits = createCeilingPort(options.projects, ceiling);
 
   const apps = new AppLifecycleManager({
     store,
     projects: {
       getProject: (projectId) => options.projects.projects.getProject(projectId),
-      listProjects: (query) => options.projects.projects.listProjects(query),
+      listProjects: (query) =>
+        options.projects.projects.listProjects(
+          query === undefined
+            ? undefined
+            : {
+                ...(query.ownerRef === undefined ? {} : { ownerRef: query.ownerRef }),
+                ...(query.includeDeleted === undefined
+                  ? {}
+                  : { includeDeleted: query.includeDeleted }),
+              },
+        ),
       updateProject: (projectId, patch, expectedRevision) =>
         options.projects.projects.updateProject(projectId, patch, expectedRevision),
+      // Step 64: the two operations Trash needs from the project engine, and the
+      // only ones it is given.
+      setProjectStatus: (projectId, status, expectedRevision) =>
+        options.projects.projects.setStatus(projectId, status, expectedRevision),
+      purgeProject: (projectId, ownerRef) =>
+        options.projects.projects.purgeProject(projectId, ownerRef),
     },
+    trash,
     ...(limits === undefined ? {} : { limits }),
     ...(options.deployments === undefined ? {} : { deployments: options.deployments }),
   });
@@ -105,5 +139,10 @@ export function createAppLifecycleService(
     },
     deploymentProvider: apps.deploymentProvider,
     applicationCeiling: ceiling,
+    trashPolicy,
+    // Read from the same environment the timer reads, so the API cannot advertise
+    // an automatic purge that is not actually scheduled.
+    trashSweepEnabled: trashSweepIntervalSeconds(env) > 0,
+    trashSweepIntervalSeconds: trashSweepIntervalSeconds(env),
   };
 }

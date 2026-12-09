@@ -163,6 +163,8 @@ import { registerPaymentRoutes } from './routes/payments.js';
 import { createAllocationService, type AllocationService } from './allocation-service.js';
 import { createAppLifecycleService, type AppLifecycleService } from './app-lifecycle-service.js';
 import { registerAppLifecycleRoutes } from './routes/app-lifecycle.js';
+import { registerTrashRoutes } from './routes/trash.js';
+import { describeTrashSweep, startTrashSweep } from './trash-sweep.js';
 import { registerAllocationRoutes } from './routes/allocations.js';
 import { createAccountAgentService, type AccountAgentService } from './account-agent-service.js';
 import { registerAccountRoutes } from './routes/account.js';
@@ -812,6 +814,11 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     ...(persistence?.stores?.appLifecycle === undefined
       ? {}
       : { store: persistence.stores.appLifecycle }),
+    // Step 64: Trash entries and their audit trail live in their own tables, so a
+    // permanent deletion can leave a tombstone behind.
+    ...(persistence?.stores?.appTrash === undefined
+      ? {}
+      : { trashStore: persistence.stores.appTrash }),
     env,
   });
 
@@ -1040,6 +1047,37 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     beforeCreate: (ownerRef) => lifecycleService.apps.assertCanCreateApp(ownerRef),
   });
   registerAppLifecycleRoutes(app, { lifecycle: lifecycleService, projectEngine });
+
+  /*
+   * Step 64: the Trash surface, and the timer that makes the retention window a
+   * promise rather than a note. The timer is off unless an interval is configured,
+   * and the API publishes whether it is armed so a screen never implies a purge
+   * that is not scheduled.
+   */
+  registerTrashRoutes(app, { lifecycle: lifecycleService, projectEngine });
+  const trashSweep = startTrashSweep({
+    lifecycle: lifecycleService,
+    env,
+    onRun: (result) => {
+      if (result.purged > 0 || result.failed > 0) {
+        console.info(`[veltravia-api] ${describeTrashSweep(result)}`);
+      }
+    },
+    onError: (error) => {
+      console.error(
+        `[veltravia-api] trash sweep failed: ${
+          error instanceof Error ? error.message : 'unknown error'
+        }`,
+      );
+    },
+  });
+  if (trashSweep === null) {
+    console.info('[veltravia-api] trash purge sweep is disabled (interval 0).');
+  } else {
+    app.addHook('onClose', async () => {
+      trashSweep.stop();
+    });
+  }
 
   // Coding Agent endpoints: bounded, state-machine-driven coding runs. Every
   // file mutation and validation flows through the Tool System above; plan
