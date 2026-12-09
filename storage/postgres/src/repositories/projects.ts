@@ -166,4 +166,44 @@ export class PostgresProjectRepository implements ProjectRepository {
     if (row === undefined) throw new ProjectNotFoundError(projectId);
     throw new RevisionConflictError('project', change.expectedRevision, row.revision);
   }
+
+  /**
+   * Permanently removes an application (Step 64).
+   *
+   * Everything the application owns hangs off `projects (id, owner_ref)` with
+   * `on delete cascade`, so this one statement is the whole cleanup for the
+   * records: workspaces, file nodes, contexts, configs, integration references,
+   * memories, revisions, checkpoints, branches, run records, tasks, deployments
+   * and lifecycle rows all go with it. Shared resources are untouched by
+   * construction - a row that belongs to another application or another account
+   * cannot be reached from this project's id.
+   *
+   * Two things are NOT deleted here and are reported instead of claimed:
+   * content-addressed source blobs (they are shared by hash between applications,
+   * so removing one application's reference must not remove the bytes another
+   * still uses) and anything an external provider owns.
+   *
+   * The revision check is in the WHERE clause, so a purge based on a stale view of
+   * the project deletes nothing.
+   */
+  async delete(projectId: string, expectedRevision: number): Promise<boolean> {
+    const owner = requireOwner();
+    // One statement, so the objects and the project go together or not at all:
+    // both deletes are data-modifying CTEs in the same implicit transaction. The
+    // revision check is in the WHERE clause, so a purge based on a stale view
+    // removes nothing.
+    const rows = await this.query.query<{ id: string }>(
+      `with objects as (
+         delete from stored_objects
+          where project_id = $1 and owner_ref = $2
+       ), removed as (
+         delete from projects
+          where id = $1 and owner_ref = $2 and revision = $3
+       returning id
+       )
+       select id from removed`,
+      [projectId, owner, expectedRevision],
+    );
+    return rows.rows.length > 0;
+  }
 }

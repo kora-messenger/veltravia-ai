@@ -24,10 +24,12 @@ import { PostgresIntegrationCreditStore } from './repositories/integration-credi
 import { PostgresAllocationStore } from './repositories/allocations.js';
 import { PostgresAccountActionStore } from './repositories/account-actions.js';
 import { PostgresAppLifecycleStore } from './repositories/app-lifecycles.js';
+import { PostgresAppTrashStore } from './repositories/app-trash.js';
 export { PostgresSpendingLimitStore } from './repositories/spending-limits.js';
 export { PostgresAllocationStore } from './repositories/allocations.js';
 export { PostgresAccountActionStore } from './repositories/account-actions.js';
 export { PostgresAppLifecycleStore } from './repositories/app-lifecycles.js';
+export { PostgresAppTrashStore } from './repositories/app-trash.js';
 
 import { PostgresRecoveryStore } from './repositories/recovery.js';
 import {
@@ -182,6 +184,7 @@ export interface PostgresStores {
   readonly allocations: PostgresAllocationStore;
   readonly accountActions: PostgresAccountActionStore;
   readonly appLifecycle: PostgresAppLifecycleStore;
+  readonly appTrash: PostgresAppTrashStore;
 }
 
 export function createPostgresStores(database: Database): PostgresStores {
@@ -221,6 +224,7 @@ export function createPostgresStores(database: Database): PostgresStores {
     allocations: new PostgresAllocationStore(database),
     accountActions: new PostgresAccountActionStore(database),
     appLifecycle: new PostgresAppLifecycleStore(database),
+    appTrash: new PostgresAppTrashStore(database),
   };
 }
 
