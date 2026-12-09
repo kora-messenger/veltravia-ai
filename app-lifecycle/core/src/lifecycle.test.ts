@@ -45,6 +45,14 @@ function projectPort(projects: Project[]): AppLifecycleProjectsPort {
       rows.set(projectId, next);
       return next;
     },
+    async setProjectStatus(projectId, status, expectedRevision) {
+      const project = rows.get(projectId);
+      if (project === undefined) throw new Error('not found');
+      if (project.revision !== expectedRevision) throw new Error('stale');
+      const next: Project = { ...project, status, revision: project.revision + 1 };
+      rows.set(projectId, next);
+      return next;
+    },
   };
 }
 
@@ -100,9 +108,17 @@ describe('the transition table', () => {
     expect(canTransition('active', 'archived', 'system')).toBe(false);
   });
 
-  it('treats deleted as terminal and never offers a way back', () => {
-    expect(allowedTransitions('deleted', 'owner')).toEqual([]);
+  it('offers exactly one way out of Trash, and it is not a serving state', () => {
+    // Step 64 turned `deleted` from terminal into Trash: one move back, to
+    // `archived`, so a restore can never publish or deploy anything.
+    expect(allowedTransitions('deleted', 'owner')).toEqual([
+      { to: 'archived', action: 'restore', destructive: false },
+    ]);
+    expect(canTransition('deleted', 'published', 'owner')).toBe(false);
+    expect(canTransition('deleted', 'active', 'owner')).toBe(false);
     expect(APP_LIFECYCLE_STATES).toContain('deleted');
+    // The states did not change: Trash is a meaning for `deleted`, not a 14th state.
+    expect(APP_LIFECYCLE_STATES).toHaveLength(13);
   });
 
   it('never lets a user move an application into a system-only state', () => {

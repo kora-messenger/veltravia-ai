@@ -200,6 +200,55 @@ export class ProjectManager {
     });
   }
 
+  /**
+   * Writes the project's own status, including `deleted` and back out of it
+   * (Step 64).
+   *
+   * The ordinary transitions above deliberately refuse to touch a deleted project;
+   * this is the one door, and it is revision-checked and reached only by the Trash
+   * service, which has already checked the caller, the retention window and the
+   * Trash entry.
+   */
+  async setStatus(
+    projectId: string,
+    status: 'active' | 'archived' | 'deleted',
+    expectedRevision: number,
+  ): Promise<Project> {
+    const project = await this.getProject(projectId);
+    if (project.revision !== expectedRevision) {
+      throw new RevisionConflictError('project', expectedRevision, project.revision);
+    }
+    return this.projects.update(projectId, {
+      patch: { status },
+      expectedRevision,
+      updatedAt: timestamp(this.now),
+    });
+  }
+
+  /**
+   * Removes the project and everything that hangs off it (Step 64's purge).
+   *
+   * `ownerRef` is checked against the project before anything is deleted, so a
+   * wrong owner is a 404 and never a deletion. Returns false when the row is
+   * already gone, which is what makes a retried purge idempotent.
+   */
+  async purgeProject(
+    projectId: string,
+    ownerRef: string,
+  ): Promise<{ readonly deleted: boolean; readonly unsupported: readonly string[] }> {
+    const project = await this.getProject(projectId);
+    if (project.ownerRef !== ownerRef) {
+      throw new ProjectNotFoundError(projectId);
+    }
+    const deleted = await this.projects.delete(projectId, project.revision);
+    return {
+      deleted,
+      // Said plainly rather than claimed: no hosting provider is connected in this
+      // deployment, so there is nothing external to delete.
+      unsupported: ['external_hosting'],
+    };
+  }
+
   /** Sets the project's default workspace reference (revision-checked). */
   async setDefaultWorkspace(
     projectId: string,

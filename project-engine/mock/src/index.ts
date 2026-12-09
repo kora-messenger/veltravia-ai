@@ -135,6 +135,16 @@ export class InMemoryProjectRepository implements ProjectRepository {
     this.rows.set(projectId, updated);
     return updated;
   }
+
+  async delete(projectId: string, expectedRevision: number): Promise<boolean> {
+    const existing = this.rows.get(projectId);
+    if (existing === undefined) return false;
+    if (existing.revision !== expectedRevision) {
+      throw new RevisionConflictError('project', expectedRevision, existing.revision);
+    }
+    this.rows.delete(projectId);
+    return true;
+  }
 }
 
 // ---------------------------------------------------------------------------

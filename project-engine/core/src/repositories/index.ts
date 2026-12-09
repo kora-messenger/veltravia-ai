@@ -63,6 +63,14 @@ export interface ProjectRepository {
   }): Promise<Project[]>;
   /** Applies a validated change-set; bumps revision; rejects stale revisions. */
   update(projectId: string, change: ProjectChangeSet): Promise<Project>;
+  /**
+   * Removes the project row and everything that hangs off it (Step 64).
+   *
+   * Only the trash purge calls this, and only for an application the owner has
+   * confirmed twice. Returns false when the row is already gone, so a retried
+   * purge is idempotent instead of an error.
+   */
+  delete(projectId: string, expectedRevision: number): Promise<boolean>;
 }
 
 // ---------------------------------------------------------------------------

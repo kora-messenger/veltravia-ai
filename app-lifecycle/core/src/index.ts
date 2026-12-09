@@ -67,6 +67,40 @@ export {
 } from './store.js';
 
 export {
+  DEFAULT_TRASH_RETENTION_DAYS,
+  MAX_PURGE_ATTEMPTS,
+  MAX_TRASH_RETENTION_DAYS,
+  MIN_TRASH_RETENTION_DAYS,
+  PURGE_RETRY_BACKOFF_MS,
+  TRASH_OPERATIONS,
+  TRASH_STATUSES,
+  TrashRevisionConflictError,
+  assertPurgeable,
+  assertRestorable,
+  canPurgeEntry,
+  canRestoreEntry,
+  purgeDeadline,
+  purgeRetryAllowed,
+  resolveTrashPolicy,
+  sortTrashEntries,
+  toTrashSummary,
+  trashRemaining,
+  type AppTrashStore,
+  type TrashActions,
+  type TrashChangeSet,
+  type TrashEntry,
+  type TrashEvent,
+  type TrashOperation,
+  type TrashPolicy,
+  type TrashQuery,
+  type TrashSort,
+  type TrashStatus,
+  type TrashSummary,
+} from './trash.js';
+
+export { InMemoryAppTrashStore } from './trash-store.js';
+
+export {
   AppLifecycleManager,
   type AppDeploymentPort,
   type AppDetail,
@@ -78,6 +112,11 @@ export {
   type AppSummary,
   type DeploymentRequestInput,
   type DeploymentResultInput,
+  type PurgeFromTrashInput,
+  type PurgeResult,
+  type RestoreFromTrashInput,
   type SettingsInput,
   type TransitionInput,
+  type TrashDetail,
+  type TrashSweepResult,
 } from './manager.js';

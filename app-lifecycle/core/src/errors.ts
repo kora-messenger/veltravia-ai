@@ -18,6 +18,19 @@ export const APP_LIFECYCLE_ERROR_CODES = [
   'LIFECYCLE_LIMIT_REACHED',
   'LIFECYCLE_DEPLOYMENT_UNAVAILABLE',
   'LIFECYCLE_DEPLOYMENT_STATE_INVALID',
+  // Step 64: Trash & Recovery. Separate codes, because "that application is in
+  // Trash" is not the same answer as "that move is not allowed", and a caller
+  // needs to tell them apart.
+  'TRASH_NOT_FOUND',
+  'TRASH_NOT_IN_TRASH',
+  'TRASH_RETENTION_EXPIRED',
+  'TRASH_ALREADY_PURGED',
+  'TRASH_CONFIRMATION_REQUIRED',
+  'TRASH_CONFIRMATION_MISMATCH',
+  'TRASH_CONFLICT',
+  'TRASH_PURGE_BLOCKED',
+  'TRASH_PURGE_FAILED',
+  'TRASH_RESTORE_FAILED',
 ] as const;
 
 export type AppLifecycleErrorCode = (typeof APP_LIFECYCLE_ERROR_CODES)[number];

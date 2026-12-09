@@ -54,8 +54,9 @@ export interface TransitionRule {
  * The transition table. Read as "from -> to".
  *
  * Notable choices:
- *  - `deleted` is terminal. There is no restore from it; recovery of a deleted
- *    application is Product Step 64 and is deliberately not built here.
+ *  - `deleted` is Trash. Step 63 left it terminal; Step 64 gives it one way back,
+ *    to `archived`, and only while the retention window is open. Nothing leads
+ *    from it to a serving state, so a restore cannot publish an application.
  *  - Deleting always goes through `deletion_pending`, so a delete is a two-step
  *    move that can be cancelled before the data is gone.
  *  - `creating` is a system-only state (the platform is still making the app);
@@ -397,7 +398,20 @@ export const APP_LIFECYCLE_TRANSITIONS: Readonly<
       action: 'cancel-deletion',
     },
   },
-  deleted: {},
+  // Step 64: `deleted` means "in Trash", not "gone". It leads back to `archived`
+  // inside the retention window (the manager checks the deadline and the Trash
+  // entry, which the table alone cannot see). Permanent deletion is not a state:
+  // it removes the application, and the Trash record that survives it is the
+  // tombstone. There is no move from `deleted` to anything serving, so a restore
+  // can never publish an application by accident.
+  deleted: {
+    archived: {
+      roles: ['owner', 'admin'],
+      destructive: false,
+      requiresConfirmation: false,
+      action: 'restore',
+    },
+  },
 };
 
 export function isAppLifecycleState(value: unknown): value is AppLifecycleState {
