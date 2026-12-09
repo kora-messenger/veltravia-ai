@@ -8,6 +8,12 @@ The roadmap number for this product step is 63. The engineering step of the same
 repository was "messages that keep their shape", so this work is also referred to as **Step 63 —
 advanced app lifecycle management** in the commit history and the code comments.
 
+> **Step 64 note.** `deleted` is no longer terminal. It means _in Trash_: an application that reaches
+> it keeps everything and can be restored to `archived` until its retention deadline, or purged
+> permanently. The trash record, the retention policy, restore and permanent deletion are documented in
+> [`docs/app-trash.md`](./app-trash.md); this document still describes the states, the transition table
+> and the deployment rules exactly as they are, with that one addition to the table.
+
 ## Where the pieces live
 
 | Piece                                                 | Location                                                               |

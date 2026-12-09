@@ -968,6 +968,45 @@ offers only the moves the server listed in `actions`. The settings screen
 (`#/projects/:id/lifecycle`) carries the settings form, the available moves, the deployment attempts
 and the audit trail.
 
-Not delivered: no hosting provider, no icon upload, no domain verification, no trash or restore of a
-deleted application (Product Step 64), no workspace membership, and no health data - `health` is
-`null` because nothing measures it.
+Not delivered: no hosting provider, no icon upload, no domain verification, no workspace membership,
+and no health data - `health` is `null` because nothing measures it. Trash and restore of a deleted
+application arrived in Step 64, below.
+
+## Step 64 - app trash and recovery
+
+Deleting an application no longer destroys it. `deleted` stopped being a terminal state and became
+Trash: the project keeps its identity, files, revisions and history, the project's own status becomes
+`deleted` so every ordinary route refuses it, and a row in `app_trash_entries` (migration 022) holds
+who deleted it, when, at which revision, and the deadline after which it may be purged.
+
+The rules worth knowing, because they are decisions rather than plumbing:
+
+- **One way back, and it is not a serving state.** `deleted` leads to `archived` only, so a restore
+  can never publish or deploy anything. Reactivating stays a separate, visible move.
+- **The window is real.** Restore is refused once the deadline passes even if the sweep has not run
+  yet; a slow scheduler must not become a way around the window. Default 30 days, configurable with
+  `VELTRAVIA_TRASH_RETENTION_DAYS` (1-365).
+- **Permanent deletion asks twice.** A confirmation flag _and_ the application's name typed back, a
+  revision check, a claimed attempt and a tombstone that outlives the project. Two purges of the same
+  entry report the first one rather than deleting twice.
+- **What cannot be cleaned is reported, not claimed.** Content-addressed blobs are shared by hash and
+  are left alone; no hosting provider is connected, so a purge says `external_hosting` was not
+  cleaned. The screen shows that list.
+- **The Trash trail outlives the application.** `app_trash_events` has no foreign key to `projects`
+  on purpose: a purge removes the project and its cascade, and the record of who did what remains.
+- **A failed operation leaves a known state.** A failed restore returns the project to where it was;
+  a failed purge leaves the entry `purge_failed` and recoverable, retryable after a backoff, at most
+  three times.
+
+The screen is `#/trash`, linked from Applications: search, status filter, deletion date range, sort by
+name, deletion date or deadline, a countdown per entry, restore, and permanent deletion behind the
+name-typing dialog, with loading, empty, error and per-entry failure states.
+
+`docs/app-trash.md` states what is real: the purge service exists and the timer is **off** unless
+`VELTRAVIA_TRASH_SWEEP_INTERVAL_SECONDS` is set (default 0), so automatic purging is disabled in this
+deployment and `POST /api/trash/sweep` is the working path. No external resource is deleted, and no
+blob is removed.
+
+Not delivered: no automatic purge timer armed by default, no external hosting or storage deletion
+adapter, no per-application retention override, no trash pagination beyond the cap, and no real
+authentication (ownership is the same `x-veltravia-owner-ref` stand-in as the rest of the product).
