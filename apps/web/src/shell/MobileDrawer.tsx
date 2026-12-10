@@ -51,7 +51,7 @@ const glyph = (children: ReactNode) => (
     <g
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
@@ -195,14 +195,14 @@ const COLLAPSE_GLYPH = (
       rx="2.5"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth="1.75"
     />
     <rect x="6.5" y="7.5" width="4.5" height="9" rx="1.2" fill="currentColor" opacity="0.35" />
     <path
       d="M15.2 9 13 12l2.2 3"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
     />
@@ -238,6 +238,37 @@ const DATA_GLYPH = glyph(
     <path d="M3.5 10h17M9.5 10v9" />
   </>,
 );
+/* The cog inside the agent badge. Six teeth around a ring, drawn light enough
+   to stay legible at 14dp on the blue square. */
+const COG_GLYPH = (
+  <svg
+    viewBox="0 0 24 24"
+    className="v-drawer__agent-gear"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="3.1" />
+    <path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M5.6 18.4l1.6-1.6M16.8 7.2l1.6-1.6" />
+  </svg>
+);
+
+/* The grip that opens a conversation row: two columns of three dots, the quiet
+   mark the reference puts where this panel used to draw a dashed circle. */
+const GRIP_GLYPH = (
+  <svg viewBox="0 0 12 18" className="v-drawer__chat-grip" fill="currentColor" aria-hidden="true">
+    <circle cx="3.4" cy="3" r="1.35" />
+    <circle cx="8.6" cy="3" r="1.35" />
+    <circle cx="3.4" cy="9" r="1.35" />
+    <circle cx="8.6" cy="9" r="1.35" />
+    <circle cx="3.4" cy="15" r="1.35" />
+    <circle cx="8.6" cy="15" r="1.35" />
+  </svg>
+);
+
 /* The reference's crown, on the upgrade card: same proportions as the one in
    the top bar, drawn on this panel's grid. */
 const CROWN_GLYPH = (
@@ -246,7 +277,7 @@ const CROWN_GLYPH = (
       d="M5.8 18.2 4.1 7.9l4.6 3.4L12 5.8l3.3 5.5 4.6-3.4-1.7 10.3Z"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
     />
@@ -260,7 +291,7 @@ const BELL_GLYPH = (
     <g
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
@@ -526,7 +557,7 @@ export function MobileDrawer({
         ) : (
           <>
             <button type="button" className="v-drawer__chat-open" onClick={() => openChat(record)}>
-              <span className="v-drawer__chat-dot" aria-hidden="true" />
+              {GRIP_GLYPH}
               <span className="v-drawer__chat-title">{record.title}</span>
               {record.archived ? <span className="v-drawer__chat-tag">Archived</span> : null}
             </button>
@@ -706,7 +737,12 @@ export function MobileDrawer({
                   data-loading="true"
                 />
               ) : (
-                <span className="v-drawer__agent-name">{profile.agentName}</span>
+                <>
+                  <span className="v-drawer__agent-badge" aria-hidden="true">
+                    {COG_GLYPH}
+                  </span>
+                  <span className="v-drawer__agent-name">{profile.agentName}</span>
+                </>
               )}
             </a>
           </div>

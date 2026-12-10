@@ -127,14 +127,34 @@
   /* The reference's selected row on that surface (#E9E6E0), warm rather than
      the cool neutral the rest of the app uses. */
   --v-drawer-muted: #e9e6e0;
-  /* Hairlines taken off the same reference: the rule that closes the drawer's
-     head (#D2CDC7 there) and the border around its agent card (#E0DDD7). */
-  --v-drawer-line: #ded9d3;
-  --v-drawer-edge: #e2ded7;
-  /* The drawer's ink: its row labels and their glyphs are black, not the app's
-     softer neutral text, because on the warm milk surface a 15px label with a
-     1.7px glyph read washed out. */
-  --v-drawer-ink: #000000;
+  /* Its row hover sits one step above the selected row, so a pointer moving
+     across the list never looks like a selection. */
+  --v-drawer-hover: #f1eeea;
+  /* Hairlines: the rule under the head and the border around cards are both
+     --border-default in the reference (#E9E6E0), with the two stronger steps
+     kept for the places it draws a heavier edge. */
+  --v-drawer-line: #e9e6e0;
+  --v-drawer-edge: #e9e6e0;
+  --v-drawer-rule-strong: #ddd8d2;
+  --v-drawer-border-strong: #c9c3bc;
+  /* The drawer's ink. The reference uses one ink for its row labels AND their
+     glyphs (--sem-text-icon-primary, 17.9:1 on this surface) rather than a
+     softer grey for icons, which is why the plus, filter, bell, dots and close
+     all read as crisp as the words beside them. */
+  --v-drawer-ink: #0f0e0e;
+  /* Its secondary ink, for subtitles and the "See all" action (#5D5D5D, 6.1:1
+     on the panel): quieter than a label but never a fail. */
+  --v-drawer-secondary: #5d5d5d;
+  /* Its placeholder step, for the quiet marks on a row rather than its words. */
+  --v-drawer-placeholder: #99928b;
+  /* Its disabled step, for rows that are drawn but cannot be used yet. */
+  --v-drawer-disabled: #929292;
+  /* The plate behind a small action: the dots button and the head's controls. */
+  --v-drawer-plate: #eceae6;
+  /* The crown. Orange, the reference's --sem-text-icon-premium. */
+  --v-crown: #ff6a00;
+  /* The agent badge: the reference's brand blue, with a white glyph on it. */
+  --v-drawer-brand-blue: #3950e6;
   /* The chat pane's own canvas. Measured off the reference capture: its message
      area is #faf9fc (a hair cooler and lighter than the milk drawer beside it),
      the composer card on it is #ffffff, and the drawer is #f8f6f4. Three tones,
@@ -213,10 +233,19 @@
   --v-surface-raised: #1d1b18;
   --v-drawer-surface: #171512;
   --v-drawer-muted: #262320;
+  --v-drawer-hover: #201d1a;
   --v-drawer-line: rgb(255 255 255 / 0.12);
   --v-drawer-edge: rgb(255 255 255 / 0.14);
+  --v-drawer-rule-strong: rgb(255 255 255 / 0.18);
+  --v-drawer-border-strong: rgb(255 255 255 / 0.24);
   /* Black would vanish on the dark panel, so the ink turns over with the theme. */
   --v-drawer-ink: #f7f5f3;
+  --v-drawer-secondary: #b8b1a9;
+  --v-drawer-placeholder: #8a837b;
+  --v-drawer-disabled: #6f6962;
+  --v-drawer-plate: #2b2825;
+  --v-crown: #ff8a3d;
+  --v-drawer-brand-blue: #4a63ea;
   --v-chat-canvas: #141312;
   --v-surface-muted: #1f1d1a;
   --v-surface-hover: #262320;

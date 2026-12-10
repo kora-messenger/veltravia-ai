@@ -332,8 +332,9 @@
   height: 32px;
   margin: -6px;
   border-radius: var(--v-radius-md);
-  /* Gold, like the card's crown: one mark, one colour. */
-  color: var(--v-gold);
+  /* The same orange as the card's crown: one mark, one colour, and it is the
+     reference's premium ink rather than a gold of our own. */
+  color: var(--v-crown);
   text-decoration: none;
 }
 .v-topbar__premium:hover {

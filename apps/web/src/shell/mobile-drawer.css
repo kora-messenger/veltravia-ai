@@ -79,10 +79,10 @@
 }
 .v-drawer__wordmark {
   font-size: 24px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 28px;
   letter-spacing: -0.01em;
-  color: var(--v-text);
+  color: var(--v-drawer-ink);
 }
 .v-drawer__close {
   display: inline-flex;
@@ -94,7 +94,7 @@
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: var(--v-text);
+  color: var(--v-drawer-ink);
   cursor: pointer;
 }
 .v-drawer__close:active {
@@ -118,15 +118,14 @@
 .v-drawer__list.v-drawer__list--new {
   margin-top: 6px;
 }
-/* The agent line is the name and nothing else: the reference's avatar square
-   and its glyph are gone, so the name is the only thing in the card. It is
-   inset to the column the row labels start on (46dp), which puts it in the same
-   straight line as the list underneath. */
+/* The agent line: a 24dp brand-blue badge with a white cog, then the name. The
+   badge is what says "this is the agent" now that the panel has no avatar. */
 .v-drawer__agent {
   display: flex;
   align-items: center;
+  gap: 10px;
   height: 40px;
-  padding: 0 10px 0 32px;
+  padding: 0 10px;
   border: 1px solid var(--v-drawer-edge);
   border-radius: 6px;
   color: var(--v-text);
@@ -136,10 +135,25 @@
 .v-drawer__agent:active {
   background: var(--v-drawer-muted, rgb(0 0 0 / 0.06));
 }
+.v-drawer__agent-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--v-drawer-brand-blue);
+  color: #ffffff;
+}
+.v-drawer__agent-gear {
+  width: 14px;
+  height: 14px;
+}
 .v-drawer__agent-name {
   color: var(--v-drawer-ink);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 20px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -292,7 +306,7 @@
   padding: 0 6px;
   border-radius: 999px;
   background: var(--v-drawer-muted, rgb(0 0 0 / 0.06));
-  color: var(--v-text-muted);
+  color: var(--v-drawer-secondary);
   font-size: 10px;
   line-height: 16px;
   letter-spacing: 0.01em;
@@ -366,7 +380,7 @@
   margin: 4px 12px 6px;
   font-size: 12px;
   line-height: 16px;
-  color: var(--v-text-muted);
+  color: var(--v-drawer-secondary);
 }
 
 /* --- conversations ----------------------------------------------------- */
@@ -396,7 +410,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--v-text);
+  color: var(--v-drawer-ink);
   font: inherit;
   font-size: 13px;
   line-height: 18px;
@@ -408,7 +422,7 @@
 .v-drawer__chats-chevron {
   display: inline-flex;
   flex: none;
-  color: var(--v-text);
+  color: var(--v-drawer-ink);
   transition: transform var(--v-dur-fast, 120ms) var(--v-ease-out, ease-out);
 }
 .v-drawer__chats-chevron--closed {
@@ -428,7 +442,7 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--v-text);
+  color: var(--v-drawer-ink);
   cursor: pointer;
 }
 .v-drawer__chats-action:active,
@@ -444,7 +458,7 @@
   margin: 6px 18px 10px;
   font-size: 13px;
   line-height: 18px;
-  color: var(--v-text-muted);
+  color: var(--v-drawer-secondary);
 }
 
 .v-drawer__chat-list {
@@ -472,6 +486,7 @@
   color: var(--v-drawer-ink);
   font: inherit;
   font-size: 15px;
+  font-weight: 500;
   line-height: 20px;
   text-align: left;
   cursor: pointer;
@@ -480,12 +495,11 @@
 .v-drawer__chat-open:active {
   background: var(--v-drawer-muted, rgb(0 0 0 / 0.06));
 }
-.v-drawer__chat-dot {
+.v-drawer__chat-grip {
   flex: none;
-  width: 16px;
-  height: 16px;
-  border: 1.7px dashed var(--v-text-muted);
-  border-radius: 50%;
+  width: 12px;
+  height: 18px;
+  color: var(--v-drawer-placeholder);
 }
 .v-drawer__chat-title {
   min-width: 0;
@@ -499,7 +513,7 @@
   border-radius: 6px;
   background: var(--v-drawer-muted, rgb(0 0 0 / 0.06));
   font-size: 11px;
-  color: var(--v-text-muted);
+  color: var(--v-drawer-secondary);
 }
 .v-drawer__chat-menu {
   display: inline-flex;
@@ -513,11 +527,12 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--v-text-muted);
+  color: var(--v-drawer-ink);
   cursor: pointer;
 }
+.v-drawer__chat-menu:hover,
 .v-drawer__chat-menu:active {
-  background: var(--v-drawer-muted, rgb(0 0 0 / 0.06));
+  background: var(--v-drawer-plate);
 }
 
 .v-drawer__rename {
@@ -559,11 +574,12 @@
   padding: 8px 0;
   border: 0;
   background: transparent;
-  color: var(--v-primary);
+  color: var(--v-drawer-secondary);
   font: inherit;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -763,7 +779,7 @@
 .v-sheet__plan {
   font-size: 16px;
   line-height: 24px;
-  color: var(--v-text-muted);
+  color: var(--v-sheet-muted);
 }
 .v-sheet__switch {
   flex: none;
@@ -898,7 +914,7 @@
   padding: 10px 20px 12px;
   font-size: 16px;
   line-height: 22px;
-  color: var(--v-text-muted);
+  color: var(--v-sheet-muted);
   border-block-start: 1px solid var(--v-sheet-rule);
 }
 .v-sheet__item {
@@ -962,7 +978,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 21px;
-  color: var(--v-text-muted);
+  color: var(--v-sheet-muted);
 }
 .v-sheet__rule {
   block-size: 1px;
@@ -1104,7 +1120,7 @@
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: var(--v-text-muted);
+  color: var(--v-drawer-ink);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -1144,7 +1160,7 @@
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: var(--v-text-muted);
+  color: var(--v-drawer-ink);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -1277,22 +1293,22 @@
 
 .v-drawer__upgrade-title {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 20px;
+  color: var(--v-drawer-ink);
 }
 
 .v-drawer__upgrade-sub {
   font-size: 13px;
   line-height: 18px;
-  color: var(--v-drawer-ink, var(--v-text));
-  opacity: 0.72;
+  color: var(--v-drawer-secondary);
 }
 
 .v-drawer__upgrade-crown {
   flex: none;
   display: inline-flex;
   margin-left: auto;
-  color: var(--v-gold);
+  color: var(--v-crown);
 }
 
 .v-drawer__crown {
@@ -1315,8 +1331,7 @@
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: var(--v-drawer-ink, var(--v-text));
-  opacity: 0.55;
+  color: var(--v-drawer-ink);
   cursor: default;
 }
 

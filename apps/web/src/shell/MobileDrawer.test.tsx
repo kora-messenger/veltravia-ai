@@ -66,22 +66,30 @@ describe('the website drawer', () => {
     // A poster would be a lie; this leads to the screen that exists.
     expect(card?.getAttribute('href')).toBe('#/plan');
     expect(card?.querySelector('svg.v-drawer__crown')).not.toBeNull();
-    // Gold, as asked. jsdom loads no stylesheet, so the rule is read from the
-    // file: the crown takes --v-gold, and the token is a gold in both themes.
+    // Orange, the reference's premium ink, and the same token the top bar's
+    // crown takes so the two never disagree. jsdom loads no stylesheet, so the
+    // rule is read from the file.
     const css = readFileSync(resolve(__dirname, './mobile-drawer.css'), 'utf8');
     const crownRule = css.slice(css.indexOf('.v-drawer__upgrade-crown'));
-    expect(crownRule.slice(0, 160)).toContain('color: var(--v-gold)');
+    expect(crownRule.slice(0, 160)).toContain('color: var(--v-crown)');
     const tokens = readFileSync(resolve(__dirname, '../design/tokens.css'), 'utf8');
-    expect(tokens).toMatch(/--v-gold:\s*#b8860b/);
+    expect(tokens).toMatch(/--v-crown:\s*#ff6a00/);
+    const topbar = readFileSync(resolve(__dirname, './shell.css'), 'utf8');
+    expect(topbar.slice(topbar.indexOf('.v-topbar__premium'))).toContain('color: var(--v-crown)');
   });
 
   it('names the agent without an avatar and runs the destinations in one flat list', () => {
     setup();
     const agentLine = screen.getByText('My Engineer').closest('.v-drawer__agent');
     expect(agentLine).not.toBeNull();
-    // Only the name: the reference's avatar square and its glyph are gone.
+    // The name, preceded by the brand-blue badge and nothing else: no avatar
+    // image, and one glyph only, the cog inside that badge.
     expect(agentLine?.querySelector('.v-drawer__agent-avatar')).toBeNull();
-    expect(agentLine?.querySelector('svg')).toBeNull();
+    expect(agentLine?.querySelector('img')).toBeNull();
+    const badge = agentLine?.querySelector('.v-drawer__agent-badge');
+    expect(badge).not.toBeNull();
+    expect(badge?.querySelector('svg.v-drawer__agent-gear')).not.toBeNull();
+    expect(agentLine?.querySelectorAll('svg')).toHaveLength(1);
 
     // The destinations run in one flat list, every row on the same column.
     const labels = Array.from(
