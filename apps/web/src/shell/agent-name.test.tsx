@@ -76,14 +76,18 @@ afterEach(() => {
 });
 
 describe('the chat header', () => {
-  it('carries neither the product mark nor the assistant’s name', async () => {
+  it('names the agent and carries no product mark', async () => {
     const { container } = wrap(
       <TopBar route={{ id: 'chat', title: 'Chat' }} onOpenMobileNav={() => {}} />,
     );
     await waitFor(() => expect(getAgentProfile).toHaveBeenCalled());
+    // The bar names who the conversation belongs to, as the reference does, and
+    // still carries no product mark: the mark belongs to the panel, not the bar.
     expect(container.querySelector('.v-topbar__brand')).toBeNull();
     expect(container.querySelector('.v-topbar__title')).toBeNull();
-    expect(screen.queryByText('My Engineer')).toBeNull();
+    expect(container.querySelector('.v-topbar__agent-badge')).not.toBeNull();
+    expect(container.querySelector('.v-topbar__agent-name')?.textContent).toBe('My Engineer');
+    // A label, not a control: renaming lives in the profile sheet.
     expect(screen.queryByRole('button', { name: /your agent/i })).toBeNull();
   });
 

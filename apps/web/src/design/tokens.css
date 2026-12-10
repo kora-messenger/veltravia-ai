@@ -155,11 +155,25 @@
   --v-crown: #ff6a00;
   /* The agent badge: the reference's brand blue, with a white glyph on it. */
   --v-drawer-brand-blue: #3950e6;
-  /* The chat pane's own canvas. Measured off the reference capture: its message
-     area is #faf9fc (a hair cooler and lighter than the milk drawer beside it),
-     the composer card on it is #ffffff, and the drawer is #f8f6f4. Three tones,
-     which is what makes the card and the drawer read as separate surfaces. */
-  --v-chat-canvas: #faf9fc;
+  /* The chat pane's canvas. The reference does not cool its page down beside the
+     drawer: the message area and the panel are the same milk (#F8F6F4), and the
+     separation comes from white cards sitting on it. An earlier build used a
+     cooler #faf9fc here, which read as a second, slightly blue surface. */
+  --v-chat-canvas: #f8f6f4;
+  /* The chat surface's own roles, read off the reference theme: the page milk,
+     the white card or composer on it, the hairline that separates them, the muted
+     step, and one ink for words and glyphs. */
+  --v-chat-surface: #ffffff;
+  --v-chat-line: #e9e6e0;
+  --v-chat-muted: #f1eeea;
+  --v-chat-ink: #0f0e0e;
+  --v-chat-secondary: #5d5d5d;
+  --v-chat-placeholder: #99928b;
+  --v-chat-faint: #929292;
+  /* The reference's --border-focus, used as one accent line rather than a ring. */
+  --v-chat-focus: #ff773c;
+  /* The agent's badge, the same brand blue the drawer's agent row carries. */
+  --v-chat-badge: #3950e6;
   --v-surface-muted: var(--v-neutral-100);
   --v-surface-hover: var(--v-neutral-100);
 
@@ -247,6 +261,15 @@
   --v-crown: #ff8a3d;
   --v-drawer-brand-blue: #4a63ea;
   --v-chat-canvas: #141312;
+  --v-chat-surface: #1d1b18;
+  --v-chat-line: rgb(255 255 255 / 0.12);
+  --v-chat-muted: #262320;
+  --v-chat-ink: #f7f5f3;
+  --v-chat-secondary: #b8b1a9;
+  --v-chat-placeholder: #8a837b;
+  --v-chat-faint: #8a837b;
+  --v-chat-focus: #ff8a3d;
+  --v-chat-badge: #4a63ea;
   --v-surface-muted: #1f1d1a;
   --v-surface-hover: #262320;
 

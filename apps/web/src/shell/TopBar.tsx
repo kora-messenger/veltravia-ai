@@ -1,7 +1,27 @@
 import type { ReactNode } from 'react';
 import { Menu, type MenuItemDef } from '../components/ui';
 import { BrandMark } from '../components/brand/BrandMark';
+import { useAgentProfile } from '../agent/AgentProfileProvider';
 import type { RouteState } from './useHashRoute';
+
+/* The agent's mark: the cog that sits inside the badge, drawn light enough to
+   stay legible at 14dp on the brand blue. */
+function CogGlyph() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="3.1" />
+      <path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M5.6 18.4l1.6-1.6M16.8 7.2l1.6-1.6" />
+    </svg>
+  );
+}
 
 export interface TopBarProps {
   route: RouteState;
@@ -44,6 +64,7 @@ const COMPUTER_GLYPH = (
 );
 
 export function TopBar({ route, showMenuButton = true, onOpenMobileNav }: TopBarProps) {
+  const profile = useAgentProfile();
   // The chat screen carries neither the product mark nor the assistant's name in
   // its header: the conversation is the page, and the name lives in the menu's
   // agent row and the profile sheet, where it can still be changed. Every other
@@ -103,7 +124,21 @@ export function TopBar({ route, showMenuButton = true, onOpenMobileNav }: TopBar
         </span>
       )}
       <div className="v-topbar__context">
-        {isChat ? null : <h1 className="v-heading-2 v-topbar__title">{route.title}</h1>}
+        {isChat ? (
+          /* The chat screen names its agent once, here, rather than repeating a
+             header over every conversation. Until the profile resolves the name
+             is left out rather than printed as a guess. */
+          <span className="v-topbar__agent-identity">
+            <span className="v-topbar__agent-badge" aria-hidden="true">
+              <CogGlyph />
+            </span>
+            {profile.loading ? null : (
+              <span className="v-topbar__agent-name">{profile.agentName}</span>
+            )}
+          </span>
+        ) : (
+          <h1 className="v-heading-2 v-topbar__title">{route.title}</h1>
+        )}
       </div>
       <div className="v-topbar__spacer" />
       <div className="v-topbar__actions">

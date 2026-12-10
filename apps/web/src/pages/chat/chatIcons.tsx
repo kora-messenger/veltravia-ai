@@ -22,9 +22,11 @@ const base = (size: number) => ({
   focusable: 'false' as const,
 });
 
+/* The plus is a control, not body copy: it carries the reference's heavier
+   stroke so it reads at the same weight as the words beside it. */
 export function PlusIcon({ size = 16 }: IconProps) {
   return (
-    <svg {...base(size)}>
+    <svg {...base(size)} strokeWidth={2}>
       <path d="M12 5v14M5 12h14" />
     </svg>
   );
@@ -32,7 +34,7 @@ export function PlusIcon({ size = 16 }: IconProps) {
 
 export function MicIcon({ size = 18 }: IconProps) {
   return (
-    <svg {...base(size)}>
+    <svg {...base(size)} strokeWidth={1.75}>
       <rect x="9" y="3" width="6" height="11" rx="3" />
       <path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" />
     </svg>

@@ -181,8 +181,10 @@
   height: 3.5rem;
   flex: none;
   padding: 0 0.875rem 0 0.75rem;
-  background: var(--v-surface);
-  border-bottom: 1px solid var(--v-border);
+  /* The page's milk, not a white bar: the reference's header is the same tone as
+     the canvas it heads, closed by one hairline. */
+  background: var(--v-chat-canvas);
+  border-bottom: 1px solid var(--v-chat-line);
 }
 .v-topbar__brand {
   display: inline-flex;
@@ -194,6 +196,44 @@
   align-items: center;
   min-width: 0;
 }
+/* Who this chat belongs to. The badge is the agent's mark, the same square the
+   drawer's agent row carries, so the two read as one identity. */
+.v-topbar__agent-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.v-topbar__agent-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--v-chat-badge);
+  color: #ffffff;
+}
+.v-topbar__agent-badge svg {
+  width: 14px;
+  height: 14px;
+}
+.v-topbar__agent-name {
+  min-width: 0;
+  font-size: 15px;
+  font-weight: var(--v-weight-medium);
+  line-height: 1.2;
+  color: var(--v-chat-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (min-width: 901px) {
+  .v-topbar__agent-name {
+    font-size: 16px;
+  }
+}
 .v-topbar__menu-button {
   display: none;
   align-items: center;
@@ -203,7 +243,7 @@
   border: none;
   border-radius: var(--v-radius-sm);
   background: transparent;
-  color: var(--v-text-strong);
+  color: var(--v-chat-ink);
   cursor: pointer;
 }
 .v-topbar__menu-button:hover {

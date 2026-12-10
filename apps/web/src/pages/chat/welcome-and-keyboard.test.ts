@@ -85,11 +85,18 @@ describe('the type box', () => {
     expect(focus).toContain('box-shadow: none');
   });
 
-  it('never recolours the composer edge when the caret lands in it', () => {
-    // The box used to go brand purple with a drop shadow on focus, which is the
-    // second rectangle in the report. No rule may touch the box on focus at all.
+  it('marks focus with one accent line and nothing else', () => {
+    // The box once went brand purple and gained a drop shadow on focus, which is
+    // the second rectangle in the report. The reference does mark the field, so
+    // the accent came back as a single border colour: no outline, no shadow, no
+    // second rectangle around the field inside it.
     const boxFocus = css().match(/\.v-chat-composer:(focus|focus-within)[^{]*\{[^}]*\}/g) ?? [];
-    expect(boxFocus).toEqual([]);
+    expect(boxFocus).toHaveLength(1);
+    const rule = boxFocus[0] ?? '';
+    expect(rule).toContain('border-color: var(--v-chat-focus)');
+    expect(rule).not.toContain('outline');
+    expect(rule).not.toContain('box-shadow');
+    expect(rule).not.toContain('background');
   });
 });
 

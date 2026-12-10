@@ -226,10 +226,10 @@ describe('the first-paint frame', () => {
     const dark = block(tokens, "[data-theme='dark'] {");
     const styles = frameStyles();
 
-    expect(light).toContain('--v-chat-canvas: #faf9fc');
+    expect(light).toContain('--v-chat-canvas: #f8f6f4');
     expect(light).toContain('--v-drawer-surface: #f8f6f4');
     expect(styles).toContain('--vb-drawer: #f8f6f4');
-    expect(styles).toContain('--vb-bg: #faf9fc');
+    expect(styles).toContain('--vb-bg: #f8f6f4');
     expect(styles).toContain('--vb-surface: #ffffff');
     expect(styles).toContain('--vb-line: #e7e2dd');
     expect(styles).toContain('--vb-bone-a: #f3f1ef');

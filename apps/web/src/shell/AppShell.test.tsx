@@ -76,12 +76,13 @@ describe('AppShell', () => {
   it('starts on the assistant chat route', () => {
     renderShell();
     expect(screen.getByTestId('page-chat')).toBeDefined();
-    // The chat header is bare: no product mark and no name in the bar. The
-    // assistant's name lives in the menu's agent row.
+    // The chat header carries the agent's identity and no product mark: the bar
+    // says whose conversation this is, the panel keeps the logo.
     const bar = screen.getByTestId('topbar');
     expect(bar.querySelector('.v-topbar__brand')).toBeNull();
     expect(bar.querySelector('.v-topbar__title')).toBeNull();
-    expect(bar.textContent).not.toContain('My Engineer');
+    expect(bar.querySelector('.v-topbar__agent-badge')).not.toBeNull();
+    expect(bar.textContent).toContain('My Engineer');
   });
 
   it('marks the active navigation item with aria-current', () => {

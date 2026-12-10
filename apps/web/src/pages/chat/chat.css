@@ -210,8 +210,8 @@
 }
 
 .v-chat__avatar[data-empty='true'] {
-  background: var(--v-surface-muted);
-  color: var(--v-text-muted);
+  background: var(--v-chat-muted);
+  color: var(--v-chat-secondary);
 }
 
 .v-chat__avatar-image {
@@ -243,7 +243,7 @@
   margin: 0;
   font-size: var(--v-text-lg);
   line-height: 1.6;
-  color: var(--v-text);
+  color: var(--v-chat-ink);
   overflow-wrap: anywhere;
 }
 
@@ -343,10 +343,17 @@
   /* A white card on the warm page, with a hairline and the softest step of
      elevation, as in the reference: the grey-lavender fill this box used to
      have read as a disabled field rather than a place to type. */
-  border: 1px solid var(--v-border);
+  border: 1px solid var(--v-chat-line);
   border-radius: 16px;
-  background: var(--v-surface);
+  background: var(--v-chat-surface);
   box-shadow: var(--v-shadow-xs);
+}
+
+/* The focus accent is one line on the box's own edge, not a ring around it and
+   not a second outline on the field: the earlier build drew both at once, which
+   is what made a glowing rectangle appear the moment the caret landed. */
+.v-chat-composer:focus-within {
+  border-color: var(--v-chat-focus);
 }
 
 /* Visible to screen readers only: the field is identified by its placeholder
@@ -386,7 +393,7 @@
 }
 
 .v-chat-composer__input::placeholder {
-  color: var(--v-text-faint);
+  color: var(--v-chat-placeholder);
 }
 
 .v-chat-composer__input:focus,
@@ -487,21 +494,21 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  min-width: 30px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
   border: 0;
   border-radius: 8px;
   /* The same dark square as the waveform control, so the row does not change
      colour when text arrives: the glyph turns into the white up arrow and the
      plain microphone beside it goes away. */
-  background: #0f0e0e;
+  background: var(--v-chat-ink);
   color: #ffffff;
   cursor: pointer;
 }
 
 .v-chat-composer__send:hover:not(:disabled) {
-  background: #000000;
+  filter: brightness(0.82);
 }
 
 .v-chat-composer__send:disabled {
@@ -517,21 +524,21 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  min-width: 30px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
   border: 0;
   /* Near-black square with soft corners, as in the image; the same corner as
      the send square that replaces it, so the control does not change shape
      when text arrives. */
   border-radius: 8px;
-  background: #0f0e0e;
+  background: var(--v-chat-ink);
   color: #ffffff;
   cursor: pointer;
 }
 
 .v-chat-composer__voice:hover:not(:disabled) {
-  background: #000000;
+  filter: brightness(0.82);
 }
 
 .v-chat-composer__voice:disabled {
@@ -634,7 +641,7 @@
 }
 
 .v-chat-composer__dismiss:hover {
-  background: #000000;
+  filter: brightness(0.82);
 }
 
 .v-chat-composer__picker {
@@ -1004,7 +1011,7 @@
   font-size: var(--v-text-2xs);
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--v-text-faint);
+  color: var(--v-chat-faint);
 }
 
 .v-act__meta dd {
