@@ -1,0 +1,25 @@
+{
+  "name": "@veltravia/templates-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Veltravia app remixing and templates (Step 65): template snapshots taken from an application, their revisions, eligibility rules, and the manifest that is copied when a new application is started from one or remixed.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@veltravia/project-core": "*",
+    "@veltravia/app-lifecycle-core": "*"
+  }
+}

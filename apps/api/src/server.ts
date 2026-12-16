@@ -163,6 +163,8 @@ import { registerPaymentRoutes } from './routes/payments.js';
 import { createAllocationService, type AllocationService } from './allocation-service.js';
 import { createAppLifecycleService, type AppLifecycleService } from './app-lifecycle-service.js';
 import { registerAppLifecycleRoutes } from './routes/app-lifecycle.js';
+import { registerTemplateRoutes } from './routes/templates.js';
+import { createTemplateService } from './template-service.js';
 import { registerTrashRoutes } from './routes/trash.js';
 import { describeTrashSweep, startTrashSweep } from './trash-sweep.js';
 import { registerAllocationRoutes } from './routes/allocations.js';
@@ -1047,6 +1049,28 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     beforeCreate: (ownerRef) => lifecycleService.apps.assertCanCreateApp(ownerRef),
   });
   registerAppLifecycleRoutes(app, { lifecycle: lifecycleService, projectEngine });
+
+  /*
+   * Step 65: app remixing and templates. The catalogue's own tables, and a copy
+   * that always lands in a NEW project - nothing is shared with the source.
+   */
+  const templateService = createTemplateService({
+    projects: projectEngine,
+    lifecycle: lifecycleService.apps,
+    ...(persistence?.stores?.templates === undefined
+      ? {}
+      : { templates: persistence.stores.templates }),
+    ...(persistence?.stores?.templateInstantiations === undefined
+      ? {}
+      : { instantiations: persistence.stores.templateInstantiations }),
+    ...(persistence?.stores?.templateEvents === undefined
+      ? {}
+      : { events: persistence.stores.templateEvents }),
+    ...(persistence?.stores?.appLifecycle === undefined
+      ? {}
+      : { lifecycleStore: persistence.stores.appLifecycle }),
+  });
+  registerTemplateRoutes(app, { templates: templateService });
 
   /*
    * Step 64: the Trash surface, and the timer that makes the retention window a

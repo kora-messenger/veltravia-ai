@@ -25,11 +25,21 @@ import { PostgresAllocationStore } from './repositories/allocations.js';
 import { PostgresAccountActionStore } from './repositories/account-actions.js';
 import { PostgresAppLifecycleStore } from './repositories/app-lifecycles.js';
 import { PostgresAppTrashStore } from './repositories/app-trash.js';
+import {
+  PostgresInstantiationStore,
+  PostgresTemplateEventStore,
+  PostgresTemplateStore,
+} from './repositories/templates.js';
 export { PostgresSpendingLimitStore } from './repositories/spending-limits.js';
 export { PostgresAllocationStore } from './repositories/allocations.js';
 export { PostgresAccountActionStore } from './repositories/account-actions.js';
 export { PostgresAppLifecycleStore } from './repositories/app-lifecycles.js';
 export { PostgresAppTrashStore } from './repositories/app-trash.js';
+export {
+  PostgresInstantiationStore,
+  PostgresTemplateEventStore,
+  PostgresTemplateStore,
+} from './repositories/templates.js';
 
 import { PostgresRecoveryStore } from './repositories/recovery.js';
 import {
@@ -185,6 +195,9 @@ export interface PostgresStores {
   readonly accountActions: PostgresAccountActionStore;
   readonly appLifecycle: PostgresAppLifecycleStore;
   readonly appTrash: PostgresAppTrashStore;
+  readonly templates: PostgresTemplateStore;
+  readonly templateInstantiations: PostgresInstantiationStore;
+  readonly templateEvents: PostgresTemplateEventStore;
 }
 
 export function createPostgresStores(database: Database): PostgresStores {
@@ -225,6 +238,9 @@ export function createPostgresStores(database: Database): PostgresStores {
     accountActions: new PostgresAccountActionStore(database),
     appLifecycle: new PostgresAppLifecycleStore(database),
     appTrash: new PostgresAppTrashStore(database),
+    templates: new PostgresTemplateStore(database),
+    templateInstantiations: new PostgresInstantiationStore(database),
+    templateEvents: new PostgresTemplateEventStore(database),
   };
 }
 

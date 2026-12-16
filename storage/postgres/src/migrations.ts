@@ -39,6 +39,7 @@ import { migration019 } from './migrations/019-payments.js';
 import { migration020 } from './migrations/020-credit-allocation-account-actions.js';
 import { migration021 } from './migrations/021-app-lifecycle.js';
 import { migration022 } from './migrations/022-app-trash.js';
+import { migration023 } from './migrations/023-templates.js';
 import { migration015 } from './migrations/015-integration-credits.js';
 import { migration012 } from './migrations/012-credit-wallet.js';
 
@@ -71,6 +72,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migration020,
   migration021,
   migration022,
+  migration023,
 ].sort((a, b) => a.version.localeCompare(b.version));
 
 const MIGRATION_TABLE = 'veltravia_schema_migrations';
