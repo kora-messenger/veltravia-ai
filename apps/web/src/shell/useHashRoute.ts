@@ -17,6 +17,7 @@ export const ROUTES: readonly RouteDef[] = [
   { id: 'chat', hash: '#/chat', title: 'Chat' },
   { id: 'dashboard', hash: '#/dashboard', title: 'Dashboard' },
   { id: 'projects', hash: '#/projects', title: 'Projects' },
+  { id: 'templates', hash: '#/templates', title: 'Templates' },
   { id: 'trash', hash: '#/trash', title: 'Trash' },
   { id: 'integrations', hash: '#/integrations', title: 'Integrations' },
   { id: 'files', hash: '#/files', title: 'Files & artifacts' },
@@ -69,6 +70,7 @@ export type RouteId =
   | 'chat'
   | 'dashboard'
   | 'projects'
+  | 'templates'
   | 'trash'
   | 'integrations'
   | 'files'
@@ -127,6 +129,7 @@ function routeForHash(hash: string): RouteState {
   if (hash === '#/projects') {
     return { id: 'projects', title: 'Projects', projectId: null };
   }
+  if (hash === '#/templates') return { id: 'templates', title: 'Templates', projectId: null };
   if (hash === '#/trash') {
     return { id: 'trash', title: 'Trash', projectId: null };
   }

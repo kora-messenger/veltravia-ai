@@ -2,7 +2,7 @@
 
 Veltravia AI is an advanced AI software-development platform. Its long-term goal is a system that can build web and mobile applications, backend systems and APIs, generate and modify code, test and debug projects, connect to multiple AI providers and external services, maintain project memory, and improve itself through a controlled, reviewed self-development process.
 
-**Current development stage: Step 43 complete — bounded Superagent workers and safe parallel scheduling.**
+**Current development stage: Step 65 complete — app remixing and templates.**
 
 Steps 37 to 41, in short (the paragraph below stops at Step 36 and is kept as written):
 
@@ -1010,3 +1010,56 @@ blob is removed.
 Not delivered: no automatic purge timer armed by default, no external hosting or storage deletion
 adapter, no per-application retention override, no trash pagination beyond the cap, and no real
 authentication (ownership is the same `x-veltravia-owner-ref` stand-in as the rest of the product).
+
+## Step 65 - app remixing and templates
+
+An application can now be copied, and the copy is a real application: its own id, its own workspace,
+its own files, its own lifecycle record. Two ways in, one rule underneath.
+
+- **A template is a frozen snapshot, not a link.** `app_template_revisions` is append-only and there
+  is no update path in the store at all, so editing the application afterwards cannot change what a
+  template already handed out. The first revision still carries its own content after a second one
+  is added (proved against PostgreSQL, not just in memory).
+- **A template starts as a draft and is invisible until published.** A private draft is not listed,
+  and asking for it by id answers exactly like a missing template, so an id cannot be probed. An
+  archived template leaves every listing but stays readable by its owner, so applications already
+  built from it keep their provenance resolvable.
+- **The copy shares nothing with the source.** Files are read as text and written into a new tree
+  through the project engine's own validation. The copy's files are independently editable, and the
+  source is unchanged byte for byte (asserted).
+- **Credentials do not travel.** `.env`, key material, registry tokens, `node_modules` and build
+  output are excluded by path and listed in the copy's `skipped` array with a reason. A file that
+  _looks_ like it holds a secret stops the whole operation with `TEMPLATE_SECRET_DETECTED` (422)
+  naming the path and never the value - a template that silently dropped a file would look complete
+  and be broken.
+- **The copy always lands in a non-published state.** The new application gets a lifecycle record
+  derived from its own status (`active`), and the copy path refuses if it ever comes back
+  `published`.
+- **A copy is idempotent.** One `Idempotency-Key` produces one application; repeating it returns the
+  first answer instead of building a second. The unique `(owner_ref, idempotency_key)` constraint
+  backs that up in the database, so two racing attempts cannot both win. A key whose copy failed is
+  refused rather than silently retried.
+- **A failed copy leaves nothing behind.** The half-built project is purged; if the purge itself
+  fails, the project is archived with a note so it is visibly incomplete instead of looking finished.
+- **Trash is a refusal, not a workaround.** `deleted`, `deletion_pending`, `suspended`, `creating`,
+  `deploying` and `deployment_pending` are not legal sources, and the refusal names the reason. The
+  remix copy names its source in the body (`POST /api/remixes`) precisely so that a trashed
+  application can answer "it is in Trash" rather than the central guard's "not found", which is left
+  untouched.
+
+Migration 023 adds `app_templates`, `app_template_revisions`, `app_instantiations` and
+`app_template_events`. `app_instantiations` has **no** foreign key to `projects`, for the same reason
+the Trash entries have none: the record of a remix has to outlive the application it describes.
+
+The screen is `#/templates`: a gallery with search, category and sort, a detail panel that says why a
+template cannot be used, "Start with this template", "Save an application as a template", and a
+per-application Remix list. Loading, empty, error and refused-copy states are all shown.
+
+`docs/templates.md` states what is real: there is no image or thumbnail upload (a template carries a
+name, a description, tags and a category), there is no public marketplace beyond what an account
+publishes, publication is a per-template decision that nobody else can take, and ownership is still
+the `x-veltravia-owner-ref` stand-in rather than authentication.
+
+Not delivered: no thumbnail generation or upload, no template import/export between deployments, no
+template ratings or reviews, no workspace membership (so no sharing within a team), no scheduled
+refresh of a template from its source application, and no real authentication.

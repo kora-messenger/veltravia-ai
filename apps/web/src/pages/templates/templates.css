@@ -1,0 +1,274 @@
+/*
+ * Templates (Step 65).
+ *
+ * The catalogue is a grid of cards on the page canvas; the detail and the two
+ * forms sit under it in the same column, so nothing moves when a template is
+ * selected. Only the tokens the rest of the app already defines are used, so this
+ * screen follows a theme change without a second palette.
+ */
+
+.v-templates {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-space-5);
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: var(--v-space-5) var(--v-space-4) var(--v-space-7);
+}
+
+.v-templates__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--v-space-4);
+}
+
+.v-templates__notice {
+  margin: 0;
+  padding: var(--v-space-2) var(--v-space-3);
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-md);
+  background: var(--v-surface-muted);
+  font-size: var(--v-text-sm);
+  color: var(--v-text);
+}
+
+.v-templates__toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: var(--v-space-3);
+  align-items: end;
+}
+
+.v-templates__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-space-1);
+  min-width: 0;
+}
+
+.v-templates__field--wide {
+  grid-column: 1 / -1;
+}
+
+.v-templates__field-label {
+  font-size: var(--v-text-xs);
+  font-weight: var(--v-weight-medium);
+  color: var(--v-text-muted);
+}
+
+.v-templates__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--v-space-2);
+  min-height: 2.25rem;
+  font-size: var(--v-text-sm);
+  color: var(--v-text);
+  cursor: pointer;
+}
+
+.v-templates__loading,
+.v-templates__unusable {
+  margin: 0;
+  font-size: var(--v-text-sm);
+  color: var(--v-text-muted);
+}
+
+.v-templates__loading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--v-space-2);
+}
+
+.v-templates__error {
+  margin: 0;
+  font-size: var(--v-text-sm);
+  color: var(--v-error);
+}
+
+.v-templates__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--v-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v-templates__card {
+  display: flex;
+  min-width: 0;
+}
+
+.v-templates__card-open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-space-1);
+  width: 100%;
+  padding: var(--v-space-3);
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-card);
+  background: var(--v-surface);
+  color: var(--v-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.v-templates__card-open:hover {
+  background: var(--v-surface-hover);
+}
+
+.v-templates__card-open:focus-visible {
+  outline: 2px solid var(--v-primary);
+  outline-offset: 2px;
+}
+
+.v-templates__card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v-space-2);
+}
+
+.v-templates__card-name {
+  min-width: 0;
+  font-size: var(--v-text-md);
+  font-weight: var(--v-weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v-templates__card-category,
+.v-templates__card-meta {
+  font-size: var(--v-text-xs);
+  color: var(--v-text-muted);
+}
+
+.v-templates__card-description {
+  font-size: var(--v-text-sm);
+  line-height: 1.45;
+  color: var(--v-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.v-templates__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--v-space-1);
+}
+
+.v-templates__tag {
+  padding: 1px 6px;
+  border-radius: var(--v-radius-full);
+  background: var(--v-surface-muted);
+  font-size: var(--v-text-2xs);
+  color: var(--v-text-muted);
+}
+
+.v-templates__detail,
+.v-templates__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-space-3);
+  padding: var(--v-space-4);
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-card);
+  background: var(--v-surface);
+}
+
+.v-templates__detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v-space-3);
+}
+
+.v-templates__detail-title,
+.v-templates__panel-title {
+  margin: 0;
+  font-size: var(--v-text-lg);
+  font-weight: var(--v-weight-semibold);
+}
+
+.v-templates__detail-description,
+.v-templates__panel-note {
+  margin: 0;
+  font-size: var(--v-text-sm);
+  line-height: 1.5;
+  color: var(--v-text-muted);
+}
+
+.v-templates__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--v-space-3);
+  margin: 0;
+}
+
+.v-templates__facts dt {
+  font-size: var(--v-text-2xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--v-text-muted);
+}
+
+.v-templates__facts dd {
+  margin: 0;
+  font-size: var(--v-text-sm);
+  color: var(--v-text);
+}
+
+.v-templates__use,
+.v-templates__form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--v-space-3);
+  align-items: end;
+}
+
+.v-templates__owner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--v-space-2);
+}
+
+.v-templates__remix-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v-templates__remix-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v-space-3);
+  padding: var(--v-space-2) 0;
+  border-bottom: 1px solid var(--v-border-muted);
+}
+
+.v-templates__remix-row:last-child {
+  border-bottom: 0;
+}
+
+.v-templates__remix-name {
+  min-width: 0;
+  font-size: var(--v-text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .v-templates__toolbar {
+    grid-template-columns: 1fr;
+  }
+}
