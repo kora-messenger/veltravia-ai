@@ -1063,3 +1063,12 @@ the `x-veltravia-owner-ref` stand-in rather than authentication.
 Not delivered: no thumbnail generation or upload, no template import/export between deployments, no
 template ratings or reviews, no workspace membership (so no sharing within a team), no scheduled
 refresh of a template from its source application, and no real authentication.
+
+**Evidence.** Commits `65f1ab9` (domain, migration 023, storage, API) and `4b420f9` (gallery, docs) on
+`main`. Migration 023 applies from an empty database (all 23 in order, `currentVersion` 023, tables
+`app_templates`, `app_template_revisions`, `app_instantiations`, `app_template_events`). Full
+PostgreSQL-backed suite: **426 files passed, 2 skipped; 5,631 tests passed, 8 skipped** (CI job
+`153845029540`). CI run `49916934048` success; Deploy web app `49916934020` success
+(`github-pages` 1.00 MB, serving `TemplatesPage-CJUI92A8.js` and `TemplatesPage-DB5UzCs6.css`);
+Android APK `49916934251` success (`veltravia-ai-debug-apk` 4.53 MB). Prettier, ESLint, TypeScript
+and the production build all pass.
