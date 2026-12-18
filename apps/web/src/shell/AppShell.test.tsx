@@ -310,12 +310,13 @@ describe('AppShell', () => {
     expect(document.y).toBeLessThan(monitor.y);
     expect(svg?.querySelector('.v-topbar__icon-knockout')).not.toBeNull();
 
-    // Drawn solid: a 1.6 stroke at 22px, not the shell's thin 16px default, so
-    // it reads as dark as the title beside it.
+    // Drawn solid: a 1.75 stroke at 22px, not the shell's thin 16px default, so
+    // it reads as dark as the title beside it. The knockout copy keeps a 1.0 halo
+    // either side of the stroke, so it moves with it (1.75 + 2.0).
     const strokes = Array.from(svg?.querySelectorAll('g') ?? []).map((group) =>
       Number(group.getAttribute('stroke-width')),
     );
-    expect(strokes).toEqual([1.6, 3.6, 1.6]);
+    expect(strokes).toEqual([1.75, 3.75, 1.75]);
     expect(container.querySelector('.v-topbar__account-icon .v-icon')).not.toBeNull();
 
     // Decorative: the button's own name carries the meaning.

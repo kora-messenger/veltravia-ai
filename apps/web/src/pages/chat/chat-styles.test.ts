@@ -78,4 +78,17 @@ describe('content that can be wider than the column', () => {
   it('keeps a table header on one line', () => {
     expect(rule('.v-md__table th')).toContain('white-space: nowrap');
   });
+
+  it('draws the reply badge at 28dp, the size the reference gives it', () => {
+    // 28dp exactly, and the same 28 as the owner's own circle on the other side,
+    // so both columns start on the same line. Square corners are rounded 6px; the
+    // glyph inside is 16px, which is the ratio the top bar badge uses.
+    const rule = /\.v-chat__agent-badge \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/inline-size: 28px;/);
+    expect(rule).toMatch(/block-size: 28px;/);
+    expect(rule).toMatch(/border-radius: 6px;/);
+    expect(rule).toMatch(/background: var\(--v-chat-badge\);/);
+    // Decoration only: no transition or animation on it.
+    expect(rule).not.toMatch(/transition|animation/);
+  });
 });

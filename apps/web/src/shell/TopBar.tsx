@@ -37,7 +37,7 @@ const MenuIcon = ({ children }: { children: ReactNode }) => (
     <g
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
@@ -155,7 +155,7 @@ export function TopBar({ route, showMenuButton = true, onOpenMobileNav }: TopBar
             <g
               fill="none"
               stroke="currentColor"
-              strokeWidth="1.6"
+              strokeWidth="1.75"
               strokeLinecap="round"
               strokeLinejoin="round"
             >
@@ -177,7 +177,7 @@ export function TopBar({ route, showMenuButton = true, onOpenMobileNav }: TopBar
                 <g
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="1.6"
+                  strokeWidth="1.75"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 >
@@ -187,7 +187,7 @@ export function TopBar({ route, showMenuButton = true, onOpenMobileNav }: TopBar
                 <g
                   className="v-topbar__icon-knockout"
                   fill="none"
-                  strokeWidth="3.6"
+                  strokeWidth="3.75"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   aria-hidden="true"
@@ -198,7 +198,7 @@ export function TopBar({ route, showMenuButton = true, onOpenMobileNav }: TopBar
                 <g
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="1.6"
+                  strokeWidth="1.75"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 >

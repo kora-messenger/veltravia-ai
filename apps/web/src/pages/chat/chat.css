@@ -190,6 +190,28 @@
   gap: var(--v-space-2);
 }
 
+/* The mark beside a reply: a 28dp blue square with the white gear, the same badge
+   the top bar carries. 28dp is the reference's size, and it matches the owner's
+   own circle on the other side, so both columns start on the same line. It is
+   decoration, never a control, and it never animates. */
+.v-chat__agent-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  inline-size: 28px;
+  block-size: 28px;
+  margin-top: 2px;
+  border-radius: 6px;
+  background: var(--v-chat-badge);
+  color: #ffffff;
+}
+
+.v-chat__agent-badge svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
 /* The owner's own picture: a 28px circle on the right of their turn. It is not
    branding and it never animates. */
 .v-chat__avatar {

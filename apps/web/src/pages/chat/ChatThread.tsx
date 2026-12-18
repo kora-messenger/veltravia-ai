@@ -85,6 +85,37 @@ export function Note({ message }: { readonly message: ChatMessage }) {
 }
 
 /**
+ * The mark beside a reply: a 28dp badge, the same blue square and white gear the
+ * top bar uses for the agent, so a turn says who is speaking without repeating the
+ * full logo on every answer.
+ *
+ * 28dp is the size the reference specifies for it, and the same 28 the owner's own
+ * circle uses on the other side, so the two columns line up.
+ *
+ * It is decorative and never animates: the turn already carries its role, and the
+ * badge is not a control. `aria-hidden` keeps it out of the spoken turn.
+ */
+function AgentReplyBadge() {
+  return (
+    <span className="v-chat__agent-badge" aria-hidden="true">
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <circle cx="12" cy="12" r="3.1" />
+        <path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M5.6 18.4l1.6-1.6M16.8 7.2l1.6-1.6" />
+      </svg>
+    </span>
+  );
+}
+
+/**
  * One turn of the conversation.
  *
  * While the request is still on its way (`thinking`) the turn shows a spinner and
@@ -123,6 +154,7 @@ export function Message({
   if (message.runStatus === 'limit_reached' && message.state === 'failed') {
     return (
       <div className="v-chat__turn v-chat__turn--assistant">
+        <AgentReplyBadge />
         <div className="v-chat__answer">
           <BudgetState
             budget={message.budget ?? null}
@@ -140,6 +172,7 @@ export function Message({
   if (message.state === 'failed') {
     return (
       <div className="v-chat__turn v-chat__turn--assistant">
+        <AgentReplyBadge />
         <div className="v-chat__answer">
           <ChatErrorState
             reason={
@@ -160,8 +193,9 @@ export function Message({
 
   return (
     <div className="v-chat__turn v-chat__turn--assistant">
-      {/* No brand mark on answers: the reply starts at the thread's left edge,
-          so the page keeps one logo (the bar) instead of one per turn. */}
+      {/* The badge, not the logo: one small square marks the reply, and the
+          page's single full brand mark stays in the bar. */}
+      <AgentReplyBadge />
       <div className="v-chat__answer">
         {thinking ? (
           <p className="v-chat__thinking">
