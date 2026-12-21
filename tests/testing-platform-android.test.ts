@@ -85,7 +85,12 @@ describe('android project configuration', () => {
 
   it('signs the release only when a keystore is provided', () => {
     const gradle = read('apps/mobile/android/app/build.gradle');
-    expect(gradle).toMatch(/if \(System\.getenv\('VELTRAVIA_KEYSTORE_PATH'\) != null\)/);
+    // The path must be present AND non-empty: a workflow with no keystore secret
+    // exports an empty string, and an empty path would fail the release build
+    // instead of building it unsigned.
+    expect(gradle).toMatch(/def keystorePath = System\.getenv\('VELTRAVIA_KEYSTORE_PATH'\)/);
+    expect(gradle).toMatch(/if \(keystorePath != null && !keystorePath\.trim\(\)\.isEmpty\(\)\)/);
+    expect(gradle).toMatch(/storeFile file\(keystorePath\)/);
     expect(gradle).toMatch(/storePassword System\.getenv\('VELTRAVIA_KEYSTORE_PASSWORD'\)/);
     // A keystore or a password must never be committed.
     const keystores = readdirSync(mobile, { recursive: true, encoding: 'utf8' }).filter((entry) =>
