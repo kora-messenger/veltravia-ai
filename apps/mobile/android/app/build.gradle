@@ -31,10 +31,15 @@ android {
             // Signing is used only when the workflow provides a keystore. Without
             // one, the release APK is built UNSIGNED and the workflow says so
             // instead of claiming it is installable.
-            if (System.getenv('VELTRAVIA_KEYSTORE_PATH') != null) {
+            // Empty counts as absent. A workflow that exports the path from a
+            // step that found no keystore sets the variable to an empty string,
+            // and `file('')` fails the whole build instead of building the APK
+            // unsigned - which is what should happen when there is no keystore.
+            def keystorePath = System.getenv('VELTRAVIA_KEYSTORE_PATH')
+            if (keystorePath != null && !keystorePath.trim().isEmpty()) {
                 signingConfigs {
                     release {
-                        storeFile file(System.getenv('VELTRAVIA_KEYSTORE_PATH'))
+                        storeFile file(keystorePath)
                         storePassword System.getenv('VELTRAVIA_KEYSTORE_PASSWORD')
                         keyAlias System.getenv('VELTRAVIA_KEY_ALIAS')
                         keyPassword System.getenv('VELTRAVIA_KEY_PASSWORD')
