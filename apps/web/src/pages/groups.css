@@ -1,0 +1,134 @@
+/* Workspace groups (Step 68).
+   Two columns on a desk, one on a phone. The list is a set of rows, not cards:
+   a group is a place, and places are listed. */
+.v-groups {
+  padding: var(--v-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-space-4);
+}
+
+.v-groups--pending {
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+}
+
+.v-groups__head h1 {
+  margin: 0 0 var(--v-space-1);
+}
+
+.v-groups__closed,
+.v-groups__notice,
+.v-groups__error {
+  margin: 0;
+  padding: var(--v-space-3) var(--v-space-4);
+  border-radius: var(--v-radius-md);
+  font-size: var(--v-text-sm);
+}
+
+.v-groups__closed {
+  border: 1px solid var(--v-border-subtle);
+  background: var(--v-surface-raised);
+  color: var(--v-text-secondary);
+}
+
+.v-groups__notice {
+  border-left: 2px solid var(--v-green-600);
+  background: var(--v-surface-raised);
+}
+
+.v-groups__error {
+  border-left: 2px solid var(--v-red-600, #b42318);
+  background: var(--v-surface-raised);
+}
+
+.v-groups__columns {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) 1fr;
+  gap: var(--v-space-5);
+  align-items: start;
+}
+
+.v-groups__list ul,
+.v-groups__members,
+.v-groups__grants,
+.v-groups__invitations,
+.v-groups__history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-space-2);
+}
+
+.v-groups__row {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--v-space-2) var(--v-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--v-radius-md);
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+
+.v-groups__row:hover {
+  background: var(--v-surface-raised);
+}
+
+.v-groups__row--selected {
+  background: var(--v-surface-raised);
+  border-color: var(--v-border-subtle);
+}
+
+.v-groups__create,
+.v-groups__invite {
+  margin-top: var(--v-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-space-2);
+}
+
+.v-groups__detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-space-3);
+  min-width: 0;
+}
+
+.v-groups__detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--v-space-3);
+}
+
+.v-groups__members li,
+.v-groups__grants li,
+.v-groups__invitations li,
+.v-groups__history li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v-space-3);
+  padding: var(--v-space-2) 0;
+  border-bottom: 1px solid var(--v-border-subtle);
+  font-size: var(--v-text-sm);
+}
+
+.v-groups__history li {
+  color: var(--v-text-secondary);
+}
+
+@media (max-width: 900px) {
+  .v-groups__columns {
+    grid-template-columns: 1fr;
+  }
+}

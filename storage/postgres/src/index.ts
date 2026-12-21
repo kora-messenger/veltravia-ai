@@ -27,6 +27,7 @@ import { PostgresAppLifecycleStore } from './repositories/app-lifecycles.js';
 import { PostgresAppTrashStore } from './repositories/app-trash.js';
 import { PostgresAppMetadataEventStore } from './repositories/app-metadata.js';
 import { PostgresAppTransferStore } from './repositories/ownership-transfers.js';
+import { PostgresSharingStore } from './repositories/sharing.js';
 import {
   PostgresInstantiationStore,
   PostgresTemplateEventStore,
@@ -204,6 +205,7 @@ export interface PostgresStores {
   readonly templateEvents: PostgresTemplateEventStore;
   readonly appMetadataEvents: PostgresAppMetadataEventStore;
   readonly appTransfers: PostgresAppTransferStore;
+  readonly sharing: PostgresSharingStore;
 }
 
 export function createPostgresStores(database: Database): PostgresStores {
@@ -249,6 +251,7 @@ export function createPostgresStores(database: Database): PostgresStores {
     templateEvents: new PostgresTemplateEventStore(database),
     appMetadataEvents: new PostgresAppMetadataEventStore(database),
     appTransfers: new PostgresAppTransferStore(database),
+    sharing: new PostgresSharingStore(database),
   };
 }
 

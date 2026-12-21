@@ -167,6 +167,8 @@ import { registerTemplateRoutes } from './routes/templates.js';
 import { registerAppMetadataRoutes } from './routes/app-metadata.js';
 import { createOwnershipTransferService } from './ownership-transfer-service.js';
 import { registerOwnershipTransferRoutes } from './routes/ownership-transfers.js';
+import { createSharingService } from './sharing-service.js';
+import { registerSharingRoutes } from './routes/sharing.js';
 import { createAppMetadataService } from './app-metadata-service.js';
 import { createTemplateService } from './template-service.js';
 import { registerTrashRoutes } from './routes/trash.js';
@@ -1107,6 +1109,21 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       : { store: persistence.stores.appTransfers }),
   });
   registerOwnershipTransferRoutes(app, { transfers: ownershipTransfers });
+
+  /*
+   * Step 68: application sharing and workspace groups.
+   *
+   * Registered with NO identity provider, which is again the point. Sharing an
+   * application needs a verified caller, a verified recipient and a verified
+   * membership, and this deployment can prove none of the three. The manager
+   * refuses before it reads a row, and the screens say so. The permission model,
+   * the durable tables and the transactional answers are built and tested.
+   */
+  const sharing = createSharingService({
+    projects: projectEngine,
+    ...(persistence?.stores?.sharing === undefined ? {} : { store: persistence.stores.sharing }),
+  });
+  registerSharingRoutes(app, { sharing });
 
   /*
    * Step 64: the Trash surface, and the timer that makes the retention window a

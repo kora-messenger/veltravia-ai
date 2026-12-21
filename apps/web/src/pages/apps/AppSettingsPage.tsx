@@ -41,6 +41,7 @@ import {
   useToast,
 } from '../../components/ui';
 import { OwnershipTransferPanel } from './OwnershipTransferPanel';
+import { SharingPanel } from './SharingPanel';
 import './app-settings.css';
 
 const ICON_MAX_BYTES = 2 * 1024 * 1024;
@@ -545,6 +546,8 @@ export function AppSettingsPage({ projectId }: { projectId: string | null }) {
               </p>
             </div>
           </section>
+
+          <SharingPanel projectId={id} />
 
           <OwnershipTransferPanel projectId={id} />
 

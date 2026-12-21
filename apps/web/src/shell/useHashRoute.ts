@@ -19,6 +19,7 @@ export const ROUTES: readonly RouteDef[] = [
   { id: 'projects', hash: '#/projects', title: 'Projects' },
   { id: 'templates', hash: '#/templates', title: 'Templates' },
   { id: 'trash', hash: '#/trash', title: 'Trash' },
+  { id: 'groups', hash: '#/groups', title: 'Workspace groups' },
   { id: 'integrations', hash: '#/integrations', title: 'Integrations' },
   { id: 'files', hash: '#/files', title: 'Files & artifacts' },
   { id: 'audio', hash: '#/audio', title: 'Audio intelligence' },
@@ -72,6 +73,7 @@ export type RouteId =
   | 'projects'
   | 'templates'
   | 'trash'
+  | 'groups'
   | 'integrations'
   | 'files'
   | 'audio'
@@ -135,6 +137,9 @@ function routeForHash(hash: string): RouteState {
   if (hash === '#/templates') return { id: 'templates', title: 'Templates', projectId: null };
   if (hash === '#/trash') {
     return { id: 'trash', title: 'Trash', projectId: null };
+  }
+  if (hash === '#/groups') {
+    return { id: 'groups', title: 'Workspace groups', projectId: null };
   }
   if (hash === '#/integrations') {
     return { id: 'integrations', title: 'Integrations', projectId: null };

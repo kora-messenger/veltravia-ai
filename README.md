@@ -2,7 +2,7 @@
 
 Veltravia AI is an advanced AI software-development platform. Its long-term goal is a system that can build web and mobile applications, backend systems and APIs, generate and modify code, test and debug projects, connect to multiple AI providers and external services, maintain project memory, and improve itself through a controlled, reviewed self-development process.
 
-**Current development stage: Step 67 complete — ownership transfers (built and closed pending real authentication).**
+**Current development stage: Step 68 complete — application sharing and workspace groups (built and closed pending real authentication).**
 
 Steps 37 to 41, in short (the paragraph below stops at Step 36 and is kept as written):
 
@@ -1054,6 +1054,31 @@ the Trash entries have none: the record of a remix has to outlive the applicatio
 The screen is `#/templates`: a gallery with search, category and sort, a detail panel that says why a
 template cannot be used, "Start with this template", "Save an application as a template", and a
 per-application Remix list. Loading, empty, error and refused-copy states are all shown.
+
+## Step 68 - application sharing and workspace groups
+
+Two ways to give another account access to an application: share it with that account directly, or
+put accounts in a group and give the group access. Both are built. **Neither is switched on in this
+deployment**, because sharing needs three facts this build cannot establish: that the caller is the
+account they claim to be, that the invited account exists, and that it has verified its address. A
+caller here is whoever `x-veltravia-owner-ref` says, so every mutating route answers
+`409 SHARING_IDENTITY_UNAVAILABLE` before it reads a row and both screens say why.
+
+What is built behind that gate: roles and permissions (`owner`, `admin`, `editor`, `viewer`, with
+ownership never assignable and delete/transfer reserved to the owner), the invitation lifecycle,
+group and membership rules, and **access that is computed rather than stored** - there is no
+permission table, so removing a member, revoking a grant or deleting a group removes access in the
+same instant and nothing can go stale. Migration 026 adds `app_shares`, `workspace_groups`,
+`workspace_group_members`, `workspace_group_grants`, `share_invitations` and append-only
+`share_events`, with the constraints doing the security work: one share per person, the owner cannot
+be a member, one pending invitation per target and invitee, and a target that is either an
+application or a group and never both. `PostgresSharingStore` answers an invitation in one
+transaction - membership, invitation and audit move together or not at all. Screens: Application
+settings → Sharing, and Workspace groups at `#/groups`. See
+[docs/app-sharing.md](docs/app-sharing.md) for the permission table, what is proven and what is
+missing. Not included: real authentication, recipient verification, notifications, a timer that
+expires lapsed invitations, shared workspaces or file libraries, and share reconciliation during an
+ownership transfer.
 
 ## Step 67 - ownership transfers
 
