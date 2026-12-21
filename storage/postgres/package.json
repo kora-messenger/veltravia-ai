@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@veltravia/app-lifecycle-core": "*",
+    "@veltravia/app-metadata-core": "*",
     "@veltravia/change-integration-core": "*",
     "@veltravia/execution-core": "*",
     "@veltravia/integration-credits-core": "*",

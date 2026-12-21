@@ -109,6 +109,9 @@ const TrashPage = lazy(() => import('./pages/TrashPage').then((m) => ({ default:
 const TemplatesPage = lazy(() =>
   import('./pages/templates/TemplatesPage').then((m) => ({ default: m.TemplatesPage })),
 );
+const AppSettingsPage = lazy(() =>
+  import('./pages/apps/AppSettingsPage').then((module) => ({ default: module.AppSettingsPage })),
+);
 const AppLifecyclePage = lazy(() =>
   import('./pages/AppLifecyclePage').then((module) => ({ default: module.AppLifecyclePage })),
 );
@@ -183,6 +186,8 @@ export function App() {
                         return <ExportPage projectId={route.projectId} />;
                       case 'project-github':
                         return <SyncPage projectId={route.projectId} />;
+                      case 'project-settings':
+                        return <AppSettingsPage projectId={route.projectId} />;
                       case 'project-lifecycle':
                         return <AppLifecyclePage projectId={route.projectId ?? ''} />;
                       case 'project-app':

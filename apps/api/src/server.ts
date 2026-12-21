@@ -164,6 +164,8 @@ import { createAllocationService, type AllocationService } from './allocation-se
 import { createAppLifecycleService, type AppLifecycleService } from './app-lifecycle-service.js';
 import { registerAppLifecycleRoutes } from './routes/app-lifecycle.js';
 import { registerTemplateRoutes } from './routes/templates.js';
+import { registerAppMetadataRoutes } from './routes/app-metadata.js';
+import { createAppMetadataService } from './app-metadata-service.js';
 import { createTemplateService } from './template-service.js';
 import { registerTrashRoutes } from './routes/trash.js';
 import { describeTrashSweep, startTrashSweep } from './trash-sweep.js';
@@ -1071,6 +1073,20 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       : { lifecycleStore: persistence.stores.appLifecycle }),
   });
   registerTemplateRoutes(app, { templates: templateService });
+
+  /*
+   * Step 66: app metadata and branding. The document lives in the project row it
+   * already belongs to, so a name has one home; only the audit trail has a table
+   * of its own.
+   */
+  const appMetadataService = createAppMetadataService({
+    projects: projectEngine.projects,
+    files: fileManager,
+    ...(persistence?.stores?.appMetadataEvents === undefined
+      ? {}
+      : { events: persistence.stores.appMetadataEvents }),
+  });
+  registerAppMetadataRoutes(app, { metadata: appMetadataService });
 
   /*
    * Step 64: the Trash surface, and the timer that makes the retention window a

@@ -18,6 +18,7 @@
  * before a limit tightened is still a row a caller can ask to copy.
  */
 
+import { readInheritableBranding, type InheritableBranding } from '@veltravia/app-metadata-core';
 import { containsSecretShapedContent } from '@veltravia/project-core';
 import { createHash } from 'node:crypto';
 
@@ -36,6 +37,8 @@ export interface BuildManifestInput {
   readonly projectType: string;
   readonly description: string;
   readonly requires?: readonly string[];
+  /** The author's look, if the source has one. Copied as data, never as assets. */
+  readonly branding?: InheritableBranding | undefined;
 }
 
 export interface BuildManifestResult {
@@ -202,6 +205,11 @@ export function buildManifest(input: BuildManifestInput): BuildManifestResult {
       checksum: checksumOf(files, directories),
       fileCount: files.length,
       totalBytes,
+      // Re-read through the validator rather than passed straight through: the
+      // source is a project row, and a row is not a guarantee.
+      ...(readInheritableBranding(input.branding ?? null) === null
+        ? {}
+        : { branding: readInheritableBranding(input.branding ?? null) as InheritableBranding }),
     },
     skipped,
   };
@@ -309,6 +317,21 @@ export function assertManifestUsable(manifest: TemplateManifest): void {
     throw new TemplateError(
       'TEMPLATE_MANIFEST_INVALID',
       'a stored manifest does not match its checksum',
+    );
+  }
+  /*
+   * The inherited look, if the row carries one (Step 66).
+   *
+   * It is checked rather than trusted: a manifest written before this step has
+   * no block at all, and one written by hand could carry anything. A block that
+   * does not read as colours, a category and a tag list is DROPPED, not fatal -
+   * losing a colour is a cosmetic loss, while refusing the copy would make an
+   * application uncopyable because of a field nobody asked for.
+   */
+  if (manifest.branding !== undefined && readInheritableBranding(manifest.branding) === null) {
+    throw new TemplateError(
+      'TEMPLATE_MANIFEST_INVALID',
+      'a stored manifest carries a branding block that is not readable',
     );
   }
 }

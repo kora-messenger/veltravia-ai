@@ -14,12 +14,21 @@ export type ApiErrorCode = string;
 export class ApiError extends Error {
   readonly status: number;
   readonly code: ApiErrorCode;
+  /**
+   * The form field a rejection is about, when the server names one.
+   *
+   * A settings screen that can only say "invalid" makes the owner hunt for the
+   * field that failed; a rejection that names `brandColor` can be shown under
+   * that input. Optional, because most errors are not about a field.
+   */
+  readonly field?: string;
 
-  constructor(status: number, code: ApiErrorCode, message: string) {
+  constructor(status: number, code: ApiErrorCode, message: string, field?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    if (field !== undefined) this.field = field;
   }
 }
 
@@ -56,16 +65,18 @@ interface ErrorBody {
   readonly error?: {
     readonly code?: unknown;
     readonly message?: unknown;
+    readonly field?: unknown;
   };
 }
 
-function parseErrorBody(raw: unknown): { code?: string; message?: string } {
+function parseErrorBody(raw: unknown): { code?: string; message?: string; field?: string } {
   if (typeof raw === 'object' && raw !== null) {
     const body = raw as ErrorBody;
     if (body.error !== undefined && typeof body.error === 'object') {
       return {
         code: typeof body.error.code === 'string' ? body.error.code : undefined,
         message: typeof body.error.message === 'string' ? body.error.message : undefined,
+        field: typeof body.error.field === 'string' ? body.error.field : undefined,
       };
     }
   }
@@ -158,11 +169,12 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
-    const { code, message } = parseErrorBody(payload);
+    const { code, message, field } = parseErrorBody(payload);
     throw new ApiError(
       response.status,
       code ?? 'UNKNOWN',
       message ?? friendlyMessage(response.status, code),
+      field,
     );
   }
   return payload as T;

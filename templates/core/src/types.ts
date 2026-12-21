@@ -18,6 +18,8 @@
  * excluded by path and refused by content before a manifest is ever stored.
  */
 
+import type { InheritableBranding } from '@veltravia/app-metadata-core';
+
 /** Who may see a template. `official` is the platform's own catalogue. */
 export const TEMPLATE_VISIBILITIES = ['private', 'public', 'official'] as const;
 export type TemplateVisibility = (typeof TEMPLATE_VISIBILITIES)[number];
@@ -77,6 +79,15 @@ export interface TemplateManifest {
   readonly checksum: string;
   readonly fileCount: number;
   readonly totalBytes: number;
+  /**
+   * The author's look, as far as a copy may take it (Step 66).
+   *
+   * Colours, category and tags only. The icon and cover are absent on purpose:
+   * they name files the source owner uploaded, and a copy that pointed at them
+   * would render another owner's asset. Optional, because every manifest written
+   * before Step 66 has no such block and must still be copyable.
+   */
+  readonly branding?: InheritableBranding;
 }
 
 /** Why a template may not be used on this deployment. Published, never enforced

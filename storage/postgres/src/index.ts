@@ -25,6 +25,7 @@ import { PostgresAllocationStore } from './repositories/allocations.js';
 import { PostgresAccountActionStore } from './repositories/account-actions.js';
 import { PostgresAppLifecycleStore } from './repositories/app-lifecycles.js';
 import { PostgresAppTrashStore } from './repositories/app-trash.js';
+import { PostgresAppMetadataEventStore } from './repositories/app-metadata.js';
 import {
   PostgresInstantiationStore,
   PostgresTemplateEventStore,
@@ -35,6 +36,7 @@ export { PostgresAllocationStore } from './repositories/allocations.js';
 export { PostgresAccountActionStore } from './repositories/account-actions.js';
 export { PostgresAppLifecycleStore } from './repositories/app-lifecycles.js';
 export { PostgresAppTrashStore } from './repositories/app-trash.js';
+export { PostgresAppMetadataEventStore } from './repositories/app-metadata.js';
 export {
   PostgresInstantiationStore,
   PostgresTemplateEventStore,
@@ -198,6 +200,7 @@ export interface PostgresStores {
   readonly templates: PostgresTemplateStore;
   readonly templateInstantiations: PostgresInstantiationStore;
   readonly templateEvents: PostgresTemplateEventStore;
+  readonly appMetadataEvents: PostgresAppMetadataEventStore;
 }
 
 export function createPostgresStores(database: Database): PostgresStores {
@@ -241,6 +244,7 @@ export function createPostgresStores(database: Database): PostgresStores {
     templates: new PostgresTemplateStore(database),
     templateInstantiations: new PostgresInstantiationStore(database),
     templateEvents: new PostgresTemplateEventStore(database),
+    appMetadataEvents: new PostgresAppMetadataEventStore(database),
   };
 }
 

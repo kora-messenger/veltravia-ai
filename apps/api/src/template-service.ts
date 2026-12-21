@@ -28,6 +28,12 @@ import {
   InMemoryAppTrashStore,
   type AppLifecycleStore,
 } from '@veltravia/app-lifecycle-core';
+import {
+  inheritableBranding,
+  metadataForCopy,
+  readAppMetadata,
+  readInheritableBranding,
+} from '@veltravia/app-metadata-core';
 import type { ProjectEngine } from '@veltravia/project-core';
 import {
   InMemoryInstantiationStore,
@@ -196,12 +202,21 @@ export function createTemplateService(options: TemplateServiceOptions): Template
       files.push({ path: read.node.path, content: read.content });
     }
 
+    /*
+     * Step 66: the look travels with the manifest, as data.
+     *
+     * Colours, category and tags only - `inheritableBranding` is where that rule
+     * lives, and it never returns an asset. The icon and cover are files this
+     * owner uploaded; copying a reference to them would hand a second
+     * application a picture its owner never uploaded.
+     */
     const built = buildManifest({
       files,
       directories,
       projectType: project.projectType,
       description: project.description,
       requires: [],
+      branding: inheritableBranding(readAppMetadata(project)),
     });
     return { project, manifest: built.manifest, skipped: built.skipped };
   }
@@ -230,16 +245,23 @@ export function createTemplateService(options: TemplateServiceOptions): Template
       projectType: input.projectType as never,
       ownerRef: input.ownerRef,
       version: '',
-      metadata: {
-        // Provenance lives on the new application, so it survives independently of
-        // this server's copy records and never grants access to the original.
-        remix: {
-          kind: input.provenance.kind,
-          sourceProjectId: input.provenance.sourceProjectId,
-          templateId: input.provenance.templateId,
-          templateRevision: input.provenance.templateRevision,
+      metadata: metadataForCopy(
+        {
+          // Provenance lives on the new application, so it survives independently
+          // of this server's copy records and never grants access to the original.
+          remix: {
+            kind: input.provenance.kind,
+            sourceProjectId: input.provenance.sourceProjectId,
+            templateId: input.provenance.templateId,
+            templateRevision: input.provenance.templateRevision,
+          },
         },
-      },
+        // The inherited look, if the manifest carried one. `metadataForCopy`
+        // writes colours, category and tags and nothing else: no asset, no text
+        // the source owner wrote, no credential.
+        readInheritableBranding(input.manifest.branding ?? null),
+        { at: new Date().toISOString(), by: null },
+      ),
     });
 
     try {

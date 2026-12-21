@@ -2,7 +2,7 @@
 
 Veltravia AI is an advanced AI software-development platform. Its long-term goal is a system that can build web and mobile applications, backend systems and APIs, generate and modify code, test and debug projects, connect to multiple AI providers and external services, maintain project memory, and improve itself through a controlled, reviewed self-development process.
 
-**Current development stage: Step 65 complete — app remixing and templates.**
+**Current development stage: Step 66 complete — app metadata and branding.**
 
 Steps 37 to 41, in short (the paragraph below stops at Step 36 and is kept as written):
 
@@ -1054,6 +1054,63 @@ the Trash entries have none: the record of a remix has to outlive the applicatio
 The screen is `#/templates`: a gallery with search, category and sort, a detail panel that says why a
 template cannot be used, "Start with this template", "Save an application as a template", and a
 per-application Remix list. Loading, empty, error and refused-copy states are all shown.
+
+## Step 66 - app metadata and branding
+
+An application now carries its own identity: a name, a short and a full description, a category,
+tags, a visibility, two colours and two pictures. It is editable, it persists, and every surface that
+already showed an application follows it without anything being recreated.
+
+- **The document lives in the project row.** `projects.metadata.app` holds it, next to the provenance
+  Step 65 already writes. There is no second table keyed to the same application, because two places
+  to look is how a name ends up disagreeing with itself. `projects.name` is still the column a
+  listing reads, and the name is copied into it in the SAME change-set as the document, so a card and
+  a settings page cannot show different names.
+- **Every write is a compare-and-set on the project revision.** A stale edit answers
+  `METADATA_REVISION_CONFLICT` (409) and writes nothing. A failed write leaves the application exactly
+  as it was: one engine call carries the whole change, so there is no half-updated row.
+- **Ownership is checked on every path, once.** The service resolves the caller, compares it against
+  the project row, and answers "that application does not exist" for anything else. The platform's
+  project guard answers first over HTTP, so another account's id is a 404 like any missing id.
+- **Text is text.** Markup is refused rather than escaped (`<` followed by a letter, `/`, `!` or `?`),
+  as are link schemes, control and bidi characters, and anything that looks like a credential - the
+  project engine's check is anchored per whole value, so this feature also scans inside a sentence,
+  which is where a pasted key actually appears. A rejection names the field and the rule, never the
+  value.
+- **Pictures are references, not bytes.** An icon (2 MiB) or cover (5 MiB) is uploaded through the
+  file service, which sniffs the content: PNG, JPEG or WebP only, and SVG is refused because it is a
+  document that can carry script served from our own origin. The metadata stores the file id. The
+  bytes are served by `GET /api/projects/:id/metadata/icon|cover`, under the same owner rule as the
+  settings, with `no-store` and `nosniff`, so no storage URL ever reaches a page.
+- **Reset means the look.** "Reset branding" restores the two platform colours and removes both
+  pictures. The name, the descriptions, the category and the tags are the owner's writing and are
+  kept.
+- **A copy inherits the look, never the pictures.** A template manifest now carries the colours, the
+  category and the tags; a remix applies them to the new application. The icon and cover are absent
+  on purpose: they name files the source owner uploaded, and a copy pointing at them would render
+  another owner's asset. The copy is named after itself, and changing its look does not touch the
+  source (asserted both ways).
+- **The audit trail records field names.** `app_metadata_events` is append-only and stores which
+  fields moved, at which revision, by whom - never the values. A write that changed nothing writes no
+  row.
+
+Migration 024 adds `app_metadata_events` with a cascading foreign key: unlike a Trash tombstone or a
+copy record, this history has no meaning once the application is purged.
+
+The screen is `#/projects/<id>/settings`: general information, category and tags, visibility, icon and
+cover management, brand and accent colour controls, a live preview of the card and the navigation
+strip drawn from the unsaved values, Save, Cancel, and reset. Loading, empty, validation, conflict and
+failure states are all shown, and a failed save keeps every field as typed. Cards and the detail page
+now draw the application's own colour, icon and cover.
+
+`docs/app-metadata.md` states what is real: there is no image cropping or resizing (the uploaded file
+is served as it is), no per-surface theme beyond the card, detail header and preview strip, no
+public application directory that consumes `visibility` yet (it is stored and validated, and nothing
+lists other accounts' applications), and ownership is still the `x-veltravia-owner-ref` stand-in
+rather than authentication.
+
+Not delivered: no ownership transfer, no sharing or collaborators, no workspace groups, no
+organisation-wide themes, no image generation or thumbnails.
 
 `docs/templates.md` states what is real: there is no image or thumbnail upload (a template carries a
 name, a description, tags and a category), there is no public marketplace beyond what an account

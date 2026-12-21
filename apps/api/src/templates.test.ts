@@ -288,6 +288,107 @@ describe('templates and remixing over HTTP', () => {
     expect((source.json() as { content: string }).content).toContain('"world"');
   });
 
+  it('carries the look into a copy, and never the pictures', async () => {
+    const { projectId } = await seedApp(app);
+
+    // Brand the source: colours, a category, a tag and an icon.
+    const before = await app.inject({
+      method: 'GET',
+      url: `/api/projects/${projectId}/metadata`,
+      headers: headers(),
+    });
+    const revision = (before.json() as { revision: number }).revision;
+    const branded = await app.inject({
+      method: 'PATCH',
+      url: `/api/projects/${projectId}/metadata`,
+      headers: headers(),
+      payload: {
+        category: 'store',
+        tags: ['retail'],
+        brandColor: '#112233',
+        accentColor: '#445566',
+        expectedRevision: revision,
+      },
+    });
+    expect(branded.statusCode).toBe(200);
+    const iconRevision = (branded.json() as { revision: number }).revision;
+    const icon = await app.inject({
+      method: 'POST',
+      url: `/api/projects/${projectId}/metadata/icon`,
+      headers: headers(),
+      payload: {
+        filename: 'icon.png',
+        mimeType: 'image/png',
+        contentBase64:
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        expectedRevision: iconRevision,
+      },
+    });
+    expect(icon.statusCode).toBe(201);
+
+    const remixed = await app.inject({
+      method: 'POST',
+      url: '/api/remixes',
+      headers: { ...headers(), 'idempotency-key': 'remix-branded' },
+      payload: { sourceProjectId: projectId, name: 'Studio (branded copy)' },
+    });
+    expect(remixed.statusCode).toBe(201);
+    const copyId = (remixed.json() as { application: { projectId: string } }).application.projectId;
+
+    const copy = await app.inject({
+      method: 'GET',
+      url: `/api/projects/${copyId}/metadata`,
+      headers: headers(),
+    });
+    expect(copy.statusCode).toBe(200);
+    const document = (
+      copy.json() as {
+        metadata: {
+          name: string;
+          category: string;
+          tags: string[];
+          branding: {
+            brandColor: string;
+            accentColor: string;
+            icon: { fileId: string } | null;
+            cover: { fileId: string } | null;
+          };
+        };
+      }
+    ).metadata;
+
+    // The author's design decision crosses over.
+    expect(document.category).toBe('store');
+    expect(document.tags).toEqual(['retail']);
+    expect(document.branding.brandColor).toBe('#112233');
+    expect(document.branding.accentColor).toBe('#445566');
+    // The pictures do not: they name files the source owner uploaded.
+    expect(document.branding.icon).toBeNull();
+    expect(document.branding.cover).toBeNull();
+    // And the copy is named after itself, not the source.
+    expect(document.name).toBe('Studio (branded copy)');
+
+    // The copy can change its own look without touching the original.
+    const copyRevision = (copy.json() as { revision: number }).revision;
+    const rebrand = await app.inject({
+      method: 'PATCH',
+      url: `/api/projects/${copyId}/metadata`,
+      headers: headers(),
+      payload: { brandColor: '#AABBCC', expectedRevision: copyRevision },
+    });
+    expect(rebrand.statusCode).toBe(200);
+
+    const source = await app.inject({
+      method: 'GET',
+      url: `/api/projects/${projectId}/metadata`,
+      headers: headers(),
+    });
+    expect(
+      (source.json() as { metadata: { branding: { brandColor: string } } }).metadata.branding
+        .brandColor,
+    ).toBe('#112233');
+  });
+
   it('refuses a remix of another account’s application, and of one in Trash', async () => {
     const { projectId } = await seedApp(app, undefined, OTHER);
     const foreign = await app.inject({

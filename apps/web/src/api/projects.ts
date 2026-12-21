@@ -5,6 +5,7 @@
  * UI: unknown/invalid data becomes a typed error, and fields the UI does not
  * use (e.g. raw metadata) are dropped rather than passed through.
  */
+import { toBrandingSummary, type ProjectBrandingSummary } from './branding';
 import { apiRequest } from './client';
 
 export type ProjectStatus = 'active' | 'archived';
@@ -19,7 +20,8 @@ export const PROJECT_TYPE_OPTIONS: readonly ProjectType[] = [
   'other',
 ];
 
-/** Safe UI model for a project. Metadata is intentionally not surfaced. */
+/** Safe UI model for a project. Metadata is intentionally not surfaced, except
+ *  the branding summary a card draws with (see `branding.ts`). */
 export interface ProjectView {
   readonly id: string;
   readonly name: string;
@@ -30,6 +32,7 @@ export interface ProjectView {
   readonly revision: number;
   readonly createdAt: string;
   readonly updatedAt: string;
+  readonly branding: ProjectBrandingSummary;
 }
 
 const STATUSES: readonly ProjectStatus[] = ['active', 'archived'];
@@ -66,6 +69,7 @@ function toProjectView(raw: unknown, source: string): ProjectView {
     revision: typeof revision === 'number' ? revision : 0,
     createdAt: typeof createdAt === 'string' ? createdAt : '',
     updatedAt: typeof updatedAt === 'string' ? updatedAt : '',
+    branding: toBrandingSummary(record.metadata, id),
   };
 }
 

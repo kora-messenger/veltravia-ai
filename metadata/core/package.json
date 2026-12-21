@@ -1,0 +1,24 @@
+{
+  "name": "@veltravia/app-metadata-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Veltravia app metadata and branding (Step 66): the document an application carries about itself, the rules that decide what may be stored, and the parts of it a copy is allowed to inherit.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@veltravia/project-core": "*"
+  }
+}

@@ -17,6 +17,7 @@ import './pages/chat/chat.css';
 import './pages/workspace/workspace.css';
 import './pages/builder/builder.css';
 import './pages/backend/backend.css';
+import './pages/apps/app-settings.css';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('Root element #root not found');

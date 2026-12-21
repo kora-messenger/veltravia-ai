@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { navigateToHash } from '../shell/useHashRoute';
 import { useAsyncResource } from '../api/use-async-resource';
 import { ApiError, errorMessage } from '../api/client';
+import { brandingOf } from '../api/branding';
 import { formatTimestamp, getProject, type ProjectView } from '../api/projects';
 import { createWorkspace, listWorkspaces, type WorkspaceView } from '../api/workspaces';
 import { PreviewPanel } from './projects/PreviewPanel';
@@ -56,6 +57,10 @@ export function ProjectDetailPage({ projectId }: { projectId: string | null }) {
 
   const detail = resource.state === 'ready' ? resource.data : null;
   const project = detail?.project ?? null;
+  // One read of the branding, so the nullable urls narrow where they are used.
+  const branding = brandingOf(project ?? {});
+  const coverUrl = project === null ? null : branding.coverUrl;
+  const iconUrl = project === null ? null : branding.iconUrl;
   const workspaces = detail?.workspaces ?? [];
   const notFound =
     resource.state === 'error' &&
@@ -93,9 +98,32 @@ export function ProjectDetailPage({ projectId }: { projectId: string | null }) {
 
       {resource.state === 'ready' && project !== null && (
         <>
+          {/* Step 66: the application's cover, then its icon beside the name.
+              Both are decoration over a name that is already there, so an
+              application nobody has branded looks exactly as it did before. */}
+          {coverUrl !== null && (
+            <div
+              className="v-detail-cover"
+              style={{ background: branding.accentColor }}
+              aria-hidden="true"
+            >
+              <img src={coverUrl} alt="" />
+            </div>
+          )}
           <header className="v-detail-header">
             <div className="v-detail-header__identity">
               <div className="v-detail-header__row">
+                <span
+                  className="v-detail-icon"
+                  style={{ background: branding.brandColor }}
+                  aria-hidden="true"
+                >
+                  {iconUrl === null ? (
+                    <span>{project.name.trim().slice(0, 1).toUpperCase()}</span>
+                  ) : (
+                    <img src={iconUrl} alt="" />
+                  )}
+                </span>
                 <h2 className="v-page-header__title">{project.name}</h2>
                 <ProjectStatusBadge status={project.status} />
               </div>
@@ -154,6 +182,12 @@ export function ProjectDetailPage({ projectId }: { projectId: string | null }) {
                 onClick={() => navigateToHash(`#/projects/${project.id}/workspace`)}
               >
                 Open workspace
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => navigateToHash(`#/projects/${project.id}/settings`)}
+              >
+                App settings
               </Button>
               <Menu
                 triggerLabel={`Actions for ${project.name}`}

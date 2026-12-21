@@ -1,0 +1,425 @@
+/* App settings: metadata and branding (Step 66).
+   Two columns on a wide screen, one on a phone. The preview column is the
+   second thing you read, not the first: the fields are what you came for. */
+
+.v-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-space-5);
+  padding: var(--v-space-5);
+  max-width: 1180px;
+  margin: 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.v-settings--pending {
+  align-items: center;
+  justify-content: center;
+  min-height: 40vh;
+}
+
+.v-settings__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--v-space-4);
+  flex-wrap: wrap;
+}
+
+.v-settings__heading {
+  min-width: 0;
+}
+
+.v-settings__heading p {
+  margin: var(--v-space-1) 0 0;
+  max-width: 62ch;
+}
+
+.v-settings__banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v-space-3);
+  padding: var(--v-space-3) var(--v-space-4);
+  border: 1px solid var(--v-danger, #b42318);
+  border-radius: var(--v-radius-md);
+  background: var(--v-danger-muted, #fef3f2);
+  color: var(--v-danger-ink, #7a271a);
+  font-size: var(--v-text-sm);
+}
+
+.v-settings__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: var(--v-space-5);
+  align-items: start;
+}
+
+.v-settings__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-space-5);
+  min-width: 0;
+}
+
+.v-settings__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-space-3);
+  padding: var(--v-space-4);
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-lg);
+  background: var(--v-surface);
+}
+
+.v-settings__section h2 {
+  margin: 0;
+}
+
+.v-settings__assets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--v-space-4);
+}
+
+.v-settings__asset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-space-2);
+  min-width: 0;
+}
+
+.v-settings__asset-row {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-3);
+}
+
+.v-settings__icon-preview {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 56px;
+  block-size: 56px;
+  border-radius: 12px;
+  color: #ffffff;
+  font-weight: var(--v-weight-semibold);
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+
+.v-settings__icon-preview img,
+.v-settings__cover-preview img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.v-settings__cover-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  block-size: 96px;
+  border-radius: var(--v-radius-md);
+  overflow: hidden;
+  color: #ffffff;
+  font-size: var(--v-text-xs);
+  letter-spacing: 0.02em;
+}
+
+.v-settings__cover-preview[data-empty='true'] {
+  opacity: 0.55;
+}
+
+.v-settings__asset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--v-space-2);
+}
+
+.v-settings__colors {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--v-space-4);
+}
+
+.v-settings__color {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-space-2);
+  min-width: 0;
+}
+
+.v-settings__color-row {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-2);
+}
+
+.v-settings__color-row input[type='color'] {
+  inline-size: 40px;
+  block-size: 36px;
+  padding: 0;
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-sm);
+  background: none;
+  cursor: pointer;
+}
+
+.v-settings__hex {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--v-font-mono, ui-monospace, monospace);
+  text-transform: uppercase;
+}
+
+.v-settings__hint {
+  margin: 0;
+  font-size: var(--v-text-xs);
+}
+
+.v-settings__reset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-space-1);
+  align-items: flex-start;
+}
+
+.v-settings__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-3);
+  position: sticky;
+  inset-block-end: 0;
+  padding: var(--v-space-3) 0;
+  background: var(--v-canvas);
+}
+
+.v-settings__dirty {
+  font-size: var(--v-text-xs);
+  color: var(--v-text-muted);
+}
+
+/* The preview: the card, then the navigation strip. Both read from the form,
+   so an unsaved colour is visible as unsaved rather than as live. */
+.v-settings__preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-space-3);
+  padding: var(--v-space-4);
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-lg);
+  background: var(--v-surface);
+  position: sticky;
+  inset-block-start: var(--v-space-4);
+  min-width: 0;
+}
+
+.v-settings__preview h2 {
+  margin: 0;
+}
+
+.v-preview-card {
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-md);
+  overflow: hidden;
+  background: var(--v-surface);
+}
+
+.v-preview-card__cover {
+  block-size: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.v-preview-card__cover img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.v-preview-card__body {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-3);
+  padding: var(--v-space-3);
+}
+
+.v-preview-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 9px;
+  color: #ffffff;
+  font-weight: var(--v-weight-semibold);
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+
+.v-preview-card__icon img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.v-preview-card__name {
+  margin: 0;
+  font-weight: var(--v-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.v-preview-card__short {
+  margin: 2px 0 0;
+  font-size: var(--v-text-xs);
+  color: var(--v-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.v-preview-card__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--v-space-2);
+  padding: 0 var(--v-space-3) var(--v-space-3);
+}
+
+.v-preview-card__tag {
+  font-size: var(--v-text-xs);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--v-surface-muted);
+  color: var(--v-text-muted);
+}
+
+.v-preview-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-2);
+  padding: var(--v-space-2) var(--v-space-3);
+  border-radius: var(--v-radius-md);
+  color: #ffffff;
+  font-size: var(--v-text-sm);
+  font-weight: var(--v-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.v-preview-nav__dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+/* An app card carries its own look: a strip in the brand colour, the icon, the
+   short description. The strip is the accent, so two applications by the same
+   owner are still told apart at a glance. */
+.v-project-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.v-project-card__brandbar {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
+  block-size: 3px;
+}
+
+.v-project-card__identity {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-2);
+  min-width: 0;
+}
+
+.v-project-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 7px;
+  color: #ffffff;
+  font-size: var(--v-text-xs);
+  font-weight: var(--v-weight-semibold);
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+
+.v-project-card__icon img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+@media (max-width: 960px) {
+  .v-settings__columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .v-settings__preview {
+    position: static;
+  }
+}
+
+@media (max-width: 620px) {
+  .v-settings {
+    padding: var(--v-space-3);
+  }
+  .v-settings__assets,
+  .v-settings__colors {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .v-settings__actions {
+    flex-wrap: wrap;
+  }
+}
+
+/* The detail page's own branding: a cover strip when there is one, and the icon
+   beside the name. Both sit behind the name, never instead of it. */
+.v-detail-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  block-size: 132px;
+  border-radius: var(--v-radius-lg);
+  overflow: hidden;
+  margin-block-end: var(--v-space-3);
+}
+
+.v-detail-cover img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.v-detail-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 10px;
+  color: #ffffff;
+  font-weight: var(--v-weight-semibold);
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+
+.v-detail-icon img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+@media (max-width: 620px) {
+  .v-detail-cover {
+    block-size: 96px;
+  }
+}
