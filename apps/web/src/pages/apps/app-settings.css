@@ -423,3 +423,45 @@
     block-size: 96px;
   }
 }
+
+/* Ownership transfer (Step 67).
+   Plain rows and one card: the section reports a state, it does not sell one. */
+.v-settings__facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--v-space-2) var(--v-space-4);
+  margin: var(--v-space-3) 0;
+  font-size: var(--v-text-sm);
+}
+
+.v-settings__facts dt {
+  color: var(--v-text-secondary);
+}
+
+.v-settings__facts dd {
+  margin: 0;
+  color: var(--v-text-primary);
+}
+
+.v-settings__card {
+  border: 1px solid var(--v-border-subtle);
+  border-radius: var(--v-radius-lg);
+  padding: var(--v-space-3) var(--v-space-4);
+  margin: var(--v-space-3) 0;
+  background: var(--v-surface-raised);
+}
+
+.v-settings__notice {
+  margin: var(--v-space-2) 0;
+  padding: var(--v-space-2) var(--v-space-3);
+  border-left: 2px solid var(--v-green-600);
+  color: var(--v-text-primary);
+  font-size: var(--v-text-sm);
+}
+
+.v-settings__history ul {
+  margin: var(--v-space-2) 0 0;
+  padding-left: var(--v-space-4);
+  font-size: var(--v-text-sm);
+  color: var(--v-text-secondary);
+}

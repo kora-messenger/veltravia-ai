@@ -165,6 +165,8 @@ import { createAppLifecycleService, type AppLifecycleService } from './app-lifec
 import { registerAppLifecycleRoutes } from './routes/app-lifecycle.js';
 import { registerTemplateRoutes } from './routes/templates.js';
 import { registerAppMetadataRoutes } from './routes/app-metadata.js';
+import { createOwnershipTransferService } from './ownership-transfer-service.js';
+import { registerOwnershipTransferRoutes } from './routes/ownership-transfers.js';
 import { createAppMetadataService } from './app-metadata-service.js';
 import { createTemplateService } from './template-service.js';
 import { registerTrashRoutes } from './routes/trash.js';
@@ -1087,6 +1089,24 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       : { events: persistence.stores.appMetadataEvents }),
   });
   registerAppMetadataRoutes(app, { metadata: appMetadataService });
+
+  /*
+   * Step 67: ownership transfers.
+   *
+   * Registered with NO identity provider, which is the point: this deployment
+   * cannot verify that a caller is the account they name, so the manager refuses
+   * every mutating call and the settings page shows why. The transfer engine,
+   * the atomic move and the audit trail are built and tested; only the wiring to
+   * real authentication is missing, and pretending otherwise would hand
+   * applications to whoever sets a header.
+   */
+  const ownershipTransfers = createOwnershipTransferService({
+    projects: projectEngine,
+    ...(persistence?.stores?.appTransfers === undefined
+      ? {}
+      : { store: persistence.stores.appTransfers }),
+  });
+  registerOwnershipTransferRoutes(app, { transfers: ownershipTransfers });
 
   /*
    * Step 64: the Trash surface, and the timer that makes the retention window a

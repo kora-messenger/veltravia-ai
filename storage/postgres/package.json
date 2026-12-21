@@ -21,6 +21,7 @@
   "dependencies": {
     "@veltravia/app-lifecycle-core": "*",
     "@veltravia/app-metadata-core": "*",
+    "@veltravia/ownership-transfer-core": "*",
     "@veltravia/change-integration-core": "*",
     "@veltravia/execution-core": "*",
     "@veltravia/integration-credits-core": "*",

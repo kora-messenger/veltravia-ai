@@ -2,7 +2,7 @@
 
 Veltravia AI is an advanced AI software-development platform. Its long-term goal is a system that can build web and mobile applications, backend systems and APIs, generate and modify code, test and debug projects, connect to multiple AI providers and external services, maintain project memory, and improve itself through a controlled, reviewed self-development process.
 
-**Current development stage: Step 66 complete — app metadata and branding.**
+**Current development stage: Step 67 complete — ownership transfers (built and closed pending real authentication).**
 
 Steps 37 to 41, in short (the paragraph below stops at Step 36 and is kept as written):
 
@@ -1054,6 +1054,30 @@ the Trash entries have none: the record of a remix has to outlive the applicatio
 The screen is `#/templates`: a gallery with search, category and sort, a detail panel that says why a
 template cannot be used, "Start with this template", "Save an application as a template", and a
 per-application Remix list. Loading, empty, error and refused-copy states are all shown.
+
+## Step 67 - ownership transfers
+
+An owner can hand one application to another Veltravia account: the same application, its id, its
+source, its versions, its metadata and its history, moved once, with the former owner out of it
+afterwards. **This deployment refuses the transfer on purpose.** It needs two facts this build
+cannot establish - that the caller is the account they claim to be, and that the receiving account
+exists and is verified - and a caller here is whoever `x-veltravia-owner-ref` says. Handing an
+application over on that basis would let anyone who can set a header take someone else's work. So
+the routes answer `409 TRANSFER_IDENTITY_UNAVAILABLE` and the settings page says why.
+
+What is built behind that gate: the transfer lifecycle and rules (`@veltravia/ownership-transfer-core`),
+migration 025 (`app_transfers`, append-only `app_transfer_events`, one pending request per
+application), and `ON UPDATE CASCADE` on every composite key that references
+`projects (id, owner_ref)` - which is what makes the move atomic, because one UPDATE of the project
+row then carries all seventeen dependent tables with it. `PostgresAppTransferStore` performs the
+move in a single transaction: it locks the transfer and the project, re-checks status, revision and
+expiry, disconnects the former owner's connections, changes the owner once, moves the
+project-scoped tables the cascade cannot reach, and writes the record. The former owner's uploaded
+files, usage, charges, wallet and subscriptions stay with them; the icon and cover references are
+cleared because they name the former owner's private files. See
+[docs/ownership-transfers.md](docs/ownership-transfers.md) for what moves, what stays, what is
+proven and what is missing. Not included: real authentication, recipient verification, transfer
+notifications, a timer that expires lapsed requests, and any bulk or partial transfer.
 
 ## Step 66 - app metadata and branding
 

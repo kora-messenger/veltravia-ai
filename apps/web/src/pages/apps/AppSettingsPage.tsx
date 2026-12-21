@@ -40,6 +40,7 @@ import {
   Textarea,
   useToast,
 } from '../../components/ui';
+import { OwnershipTransferPanel } from './OwnershipTransferPanel';
 import './app-settings.css';
 
 const ICON_MAX_BYTES = 2 * 1024 * 1024;
@@ -544,6 +545,8 @@ export function AppSettingsPage({ projectId }: { projectId: string | null }) {
               </p>
             </div>
           </section>
+
+          <OwnershipTransferPanel projectId={id} />
 
           <div className="v-settings__actions">
             <Button
