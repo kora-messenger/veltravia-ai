@@ -1109,6 +1109,19 @@ public application directory that consumes `visibility` yet (it is stored and va
 lists other accounts' applications), and ownership is still the `x-veltravia-owner-ref` stand-in
 rather than authentication.
 
+**Evidence.** Commit `07517c7` (metadata core, migration 024, Postgres store, API, template
+inheritance, settings screen) on `main`, plus three fixes the delivery run forced: `cf3b4ed` (build
+the metadata package before the package that imports it), `9dac232` (an empty keystore path means no
+keystore, so the release APK builds unsigned instead of failing) and `57adb21` (the Android
+configuration test now asserts that condition). Migration 024 applies from an empty database: all 24
+in order, `app_metadata_events` present with `id`, `project_id`, `owner_ref`, `action`, `revision`,
+`changed_fields`, `actor`, `occurred_at` and a cascading foreign key. Full PostgreSQL-backed suite:
+**430 files passed, 2 skipped (432); 5,687 tests passed, 8 skipped (5,695)**. CI run `50783488153`
+success on `57adb21`; Deploy web app `50769235354` success on `cf3b4ed` (`github-pages` 1.01 MB,
+serving a bundle that loads `AppSettingsPage-Cwu74X9j.js`, fetched 200); Android APK `50781831765`
+success on `9dac232` (`veltravia-ai-debug-apk` 4.54 MB, `veltravia-ai-release-apk` 3.64 MB, unsigned
+because no signing secret is configured). Prettier, ESLint, TypeScript and the production build pass.
+
 Not delivered: no ownership transfer, no sharing or collaborators, no workspace groups, no
 organisation-wide themes, no image generation or thumbnails.
 
