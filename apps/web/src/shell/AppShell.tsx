@@ -5,7 +5,6 @@ import { isPackagedApp } from '../config/runtime-config';
 import { requestOpenConversation } from '../pages/chat/conversations';
 import { NEW_CHAT_EVENT } from '../pages/chat/useChatSession';
 import { TopBar } from './TopBar';
-import { BackendNotice } from '../components/BackendNotice';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { useHashRoute, type RouteState } from './useHashRoute';
 import { useWideLayout } from './use-wide-layout';
@@ -88,7 +87,6 @@ export function AppShell({ renderPage }: AppShellProps) {
         onClose={() => setMobileOpen(false)}
       />
       <div className="v-shell__main">
-        <BackendNotice />
         <OfflineBanner />
         <TopBar
           route={route}

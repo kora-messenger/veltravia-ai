@@ -183,6 +183,18 @@ describe('AppShell', () => {
     expect(screen.queryByRole('button', { name: 'Open navigation' })).toBeNull();
   });
 
+  it('carries no service-notice banner of its own', () => {
+    // The shell used to explain, above every page, that the host has no Veltravia
+    // service behind it. That was removed at the owner's request: a page that
+    // cannot read the service now says so where it happens, in its own error
+    // state, instead of a strip across the whole product.
+    const { container } = renderShell();
+    expect(container.textContent).not.toMatch(/not connected to a Veltravia service/i);
+    expect(container.textContent).not.toMatch(/Nothing is broken and nothing was lost/i);
+    expect(container.textContent).not.toMatch(/No backend configured/i);
+    expect(container.querySelector('.v-backend-notice')).toBeNull();
+  });
+
   it('keeps the old rail out of the website build', () => {
     renderShell();
     expect(document.querySelector('.v-sidebar')).toBeNull();

@@ -3,7 +3,6 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { OfflineBanner } from './OfflineBanner';
-import { BackendNotice } from './BackendNotice';
 import { DEFAULT_RUNTIME_CONFIG, setRuntimeConfig } from '../config/runtime-config';
 
 /**
@@ -58,26 +57,5 @@ describe('OfflineBanner', () => {
     render(<OfflineBanner />);
     expect(screen.getByRole('status').getAttribute('aria-live')).toBe('polite');
     expect(screen.queryByRole('alert')).toBeNull();
-  });
-});
-
-describe('BackendNotice', () => {
-  it('stays silent in a browser, where the bundle is same-origin with the API', () => {
-    render(<BackendNotice />);
-    expect(screen.queryByText(/No backend configured/i)).toBeNull();
-  });
-
-  it('explains a packaged build that has no backend URL', () => {
-    (window as unknown as { Capacitor?: unknown }).Capacitor = { isNativePlatform: () => true };
-    setRuntimeConfig({ apiBaseUrl: '' });
-    render(<BackendNotice />);
-    expect(screen.getByRole('status').textContent).toMatch(/No backend configured/i);
-  });
-
-  it('stays silent in a packaged build that does have one', () => {
-    (window as unknown as { Capacitor?: unknown }).Capacitor = { isNativePlatform: () => true };
-    setRuntimeConfig({ apiBaseUrl: 'https://api.example.com' });
-    render(<BackendNotice />);
-    expect(screen.queryByText(/No backend configured/i)).toBeNull();
   });
 });

@@ -1273,8 +1273,10 @@ GitHub Pages, Netlify, Cloudflare Pages and Vercel serve files and nothing else,
 hostnames (`isStaticHost`, matched by suffix, so `localhost`, an IP or a custom domain never
 count) the app has no service to read from unless `runtime-config.json` names one. Two things follow:
 
-- `BackendNotice` says so once, at the top of the shell: `This page is not connected to a Veltravia
-service yet.` with the reassurance that nothing is broken or lost.
+- The shell carries no notice strip. It used to say, above every page, that the host has no
+  Veltravia service behind it; that banner was removed at the owner's request on 2026-12-21, and so
+  was the packaged-build equivalent. The information is not lost: a screen that cannot read the
+  service states it in its own error state, where the failure actually happened.
 - A bare 404 from such a host (the host's own HTML page, no error code) is worded as the missing
   service. Before, `/api/subscriptions` returned the host's 404 and the client wrote `This project
 no longer exists`, which blamed the person's data for a deployment gap. A 404 with a real

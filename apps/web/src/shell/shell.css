@@ -503,22 +503,6 @@ body {
   line-height: 1.4;
 }
 
-/* A build with no backend URL: an explanation, not an alarm. */
-.v-backend-notice {
-  padding: var(--v-space-3) var(--v-space-4);
-  background: var(--v-surface-raised);
-  border-bottom: 1px solid var(--v-border-subtle);
-  color: var(--v-text-secondary);
-  font-size: var(--v-text-sm);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.v-backend-notice code {
-  font-family: var(--v-font-mono, ui-monospace, monospace);
-  font-size: 0.95em;
-}
-
 /* Help & support, opened from the workspace sheet. */
 .v-help {
   margin: 0;
