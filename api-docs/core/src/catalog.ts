@@ -176,6 +176,14 @@ export const CATEGORIES: readonly CategorySpec[] = [
     prefixes: ['/api/reasoning'],
   },
   {
+    tag: 'workflows',
+    title: 'Workflow automation',
+    description:
+      'Saved workflow definitions, their lifecycle, and the runs they produce. A run is dispatched ' +
+      'into the same task graph every other route uses, so it appears where all other work appears.',
+    prefixes: ['/api/workflows'],
+  },
+  {
     tag: 'docs',
     title: 'API documentation',
     description: 'This reference and its machine-readable specification.',
@@ -217,6 +225,19 @@ export const CLOSED_FEATURES: readonly ClosedFeature[] = [
     reason:
       'An access request names an applicant and a reviewer. Neither can be verified here, so the mutation is ' +
       'refused rather than granted on an unverified identity.',
+  },
+
+  {
+    prefixes: ['/api/workflows'],
+    // The catalogue routes describe the engine and carry no owner data, so they
+    // stay open; only the routes that read or change an owner's workflows close.
+    exclude: ['/api/workflows/capabilities', '/api/workflows/actions'],
+    methods: ['POST', 'PATCH', 'PUT', 'DELETE'],
+    code: 'WORKFLOW_IDENTITY_UNAVAILABLE',
+    reason:
+      'Running an automation on an application needs proof of who is asking. A caller here is whoever a ' +
+      'request header names, which is a development stand-in, so creating, editing, activating and running ' +
+      'a workflow is refused rather than performed on an unverified identity.',
   },
 ];
 

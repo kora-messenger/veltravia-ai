@@ -41,6 +41,8 @@ export interface CategorySpec {
  */
 export interface ClosedFeature {
   readonly prefixes: readonly string[];
+  /** Paths under those prefixes that stay open, because they carry no owner data. */
+  readonly exclude?: readonly string[];
   readonly methods: readonly string[];
   readonly code: string;
   readonly reason: string;

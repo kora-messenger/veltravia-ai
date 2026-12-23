@@ -2,7 +2,7 @@
 
 Veltravia AI is an advanced AI software-development platform. Its long-term goal is a system that can build web and mobile applications, backend systems and APIs, generate and modify code, test and debug projects, connect to multiple AI providers and external services, maintain project memory, and improve itself through a controlled, reviewed self-development process.
 
-**Current development stage: Step 71 complete. Secure app embedding, on top of Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
+**Current development stage: Step 72 complete. The workflow automation engine, on top of Step 71 secure app embedding, Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
 
 Steps 37 to 41, in short (the paragraph below stops at Step 36 and is kept as written):
 
@@ -1191,6 +1191,36 @@ PostgreSQL-backed suite: **426 files passed, 2 skipped; 5,631 tests passed, 8 sk
 (`github-pages` 1.00 MB, serving `TemplatesPage-CJUI92A8.js` and `TemplatesPage-DB5UzCs6.css`);
 Android APK `49916934251` success (`veltravia-ai-debug-apk` 4.53 MB). Prettier, ESLint, TypeScript
 and the production build all pass.
+
+## Product Step 72 - Workflow automation engine
+
+The engine that will carry automations: a saved definition, a validated lifecycle,
+and a record of every run. A run is dispatched into the existing task graph, so a
+workflow run is a task like any other rather than a second queue.
+
+- `@veltravia/workflow-core`: definition validation against a closed action
+  registry, the `draft -> active -> paused -> disabled -> archived` table with no
+  other moves, revision compare-and-set on every edit, and runs that record their
+  steps, their errors and their credit usage.
+- Migration 029: `workflows`, `workflow_runs`, `workflow_events`. Two partial
+  unique indexes make the guarantees real - one live run per workflow, one run per
+  idempotency key - and a composite foreign key refuses a workflow attached to
+  another owner's application.
+- Reliability: deadlines, interruption recovery on read, retries keyed so a repeat
+  request cannot create a second attempt, cancellation that releases its
+  reservation, and an append-only audit that survives a deleted workflow.
+- Actions are two, both free and read-only (`project.read`, `run.note`). Agent,
+  integration and scheduling actions belong to Steps 75 to 77, and the catalogue
+  reports them as absent rather than shipping things that refuse to run.
+- Credits go through the Step 52 background-job reservation; a chargeable run is
+  funded before it starts, settled only when it completes, and released otherwise.
+- `#/workflows` shows status, steps, run history, per-step results and the failure
+  sentence. There is no drag-and-drop builder: that is Step 73.
+
+As this deployment ships, every owner route answers `WORKFLOW_IDENTITY_UNAVAILABLE`:
+running an automation on someone's application needs proof of who is asking. The
+two catalogue routes stay open so a client can see what exists. See
+[docs/workflow-automation.md](docs/workflow-automation.md).
 
 ## Product Step 70 - App API documentation
 

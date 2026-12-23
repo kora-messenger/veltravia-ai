@@ -171,6 +171,8 @@ import { createAccessRequestService } from './access-request-service.js';
 import { registerAccessRequestRoutes } from './routes/access-requests.js';
 import { createEmbedService } from './embed-service.js';
 import { registerEmbedRoutes } from './routes/embeds.js';
+import { createWorkflowService } from './workflow-service.js';
+import { registerWorkflowRoutes } from './routes/workflows.js';
 import { createSharingService } from './sharing-service.js';
 import { recordRoutes } from './route-inventory.js';
 import { registerApiDocsRoutes } from './routes/api-docs.js';
@@ -1167,6 +1169,25 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     publicEmbedBaseUrl: config.publicEmbedUrl,
   });
   registerEmbedRoutes(app, { embeds });
+
+  /*
+   * Step 72: the workflow automation engine.
+   *
+   * Registered with NO identity provider, like Steps 67 to 71: this deployment
+   * cannot prove who an owner is, so every owner-facing workflow call fails closed
+   * before reading a row. Everything else is the real thing - runs are dispatched
+   * into the task graph above, and credits go through the Step 52 background-job
+   * reservation - so the engine is exercised rather than imitated.
+   */
+  const workflows = createWorkflowService({
+    projects: projectEngine,
+    tasks: taskService.manager,
+    usage: usageService,
+    ...(persistence?.stores?.workflows === undefined
+      ? {}
+      : { store: persistence.stores.workflows }),
+  });
+  registerWorkflowRoutes(app, { workflows });
 
   /*
    * Step 70: the API reference. Registered last so the route inventory it reads

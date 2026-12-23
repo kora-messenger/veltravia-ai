@@ -773,3 +773,46 @@ what may overwrite.
 10. **Not a backup, and not a leak channel.** Binary remote files are left untouched on GitHub
     and never enter the workspace, and the AI tools do not expose sync at all: it is a
     person-driven action on its own screen.
+
+## 8. Workflow automation (Step 72, `workflows/core` + `apps/api`)
+
+1. **A step names an action, never a command.** `action` must match a handler this process
+   registered. There is no shell, no arbitrary code, no filesystem write and no outbound call in
+   the package, so a saved definition cannot become an execution primitive for whoever can write
+   one.
+2. **Input is a closed schema.** A step's input is validated against the action's declared
+   fields: unknown fields, nested objects, wrong types, over-long strings and missing required
+   values are refused before the handler runs. Nothing is coerced silently.
+3. **Secrets are refused, not redacted after the fact.** A name, a description or a step value
+   that looks like a credential - a vendor prefix, or a `token=...` style assignment - is refused
+   with `WORKFLOW_SECRET_REJECTED`. Outputs and error messages are redacted deeply before they
+   are stored, so an action that reads data we did not write cannot write a key into the audit.
+4. **Identity comes first and fails closed.** Every owner route resolves the caller through the
+   identity port before reading a row. With no identity provider - this deployment - the answer
+   is `WORKFLOW_IDENTITY_UNAVAILABLE` (409), and no workflow can be created, edited, activated or
+   run on the strength of a request header.
+5. **Ownership is checked twice.** The engine compares the caller with the application's owner,
+   and the database enforces the same thing with a composite foreign key
+   `(project_id, owner_ref)`. Another owner's workflow id is the same 404 as a missing one.
+6. **One run at a time, by index.** A partial unique index on `workflow_id where status in
+('queued','running')` makes a concurrent second run impossible even if the engine's own check
+   were wrong.
+7. **Idempotency is a database fact.** A partial unique index on `(workflow_id, idempotency_key)`
+   means a retried request cannot create a second run, so it cannot create a second charge. A
+   retry derives its own key from the run it retries, so asking twice returns one second attempt.
+8. **Funded before it starts, released when it does not finish.** A chargeable run reserves
+   through the Step 52 background-job seam before its row is written; a run that cannot be funded
+   is refused rather than started. Only a completed run settles; every other outcome releases.
+9. **Runs cannot hang.** Every run carries a deadline and is reconciled on read: past the
+   deadline it becomes `WORKFLOW_RUN_TIMEOUT`, a task that cannot be read becomes
+   `WORKFLOW_RUN_INTERRUPTED`, and a task cancelled elsewhere becomes `cancelled`. A run is never
+   left `running` for ever.
+10. **The audit is append-only and survives its subject.** `workflow_events` carries step ids,
+    counts and codes - never a step input or output - and has no foreign key to `workflows`, so
+    deleting a workflow does not erase what it did.
+11. **Bounded.** 25 steps, 20 workflows per application, 50 runs listed, a 30-second step budget,
+    a 300-second run deadline, 80-character names and 500-character descriptions. Rate limits
+    bound creation and execution per caller-of-record.
+12. **Honest screens.** The automations screen shows the server's status, the per-step result and
+    the failure code, and it offers no control at all when the deployment cannot prove identity.
+    It never renders a green run for a run that did not happen.

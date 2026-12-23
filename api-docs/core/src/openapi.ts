@@ -48,6 +48,9 @@ function categoryFor(url: string): CategorySpec {
 function closedFor(method: string, url: string): { code: string; reason: string } | null {
   for (const feature of CLOSED_FEATURES) {
     if (!feature.methods.includes(method)) continue;
+    // A catalogue route describes the engine and carries no owner data, so a
+    // closed feature can name the paths it does not close.
+    if (feature.exclude?.includes(url) === true) continue;
     if (feature.prefixes.some((prefix) => url === prefix || url.startsWith(`${prefix}/`))) {
       return { code: feature.code, reason: feature.reason };
     }
