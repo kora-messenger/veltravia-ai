@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ToastProvider } from '../../components/ui';
 import { FrontendBuilderPage } from './FrontendBuilderPage';
@@ -160,7 +160,8 @@ function renderPage(projectId: string | null = 'proj-1') {
   );
 }
 
-beforeEach(() => {
+/** The same fixtures every test starts from, so the warm-up render can use them too. */
+function seedMocks(): void {
   vi.mocked(projectsApi.getProject).mockResolvedValue(project);
   vi.mocked(workspacesApi.listWorkspaces).mockResolvedValue([workspace]);
   vi.mocked(sourceApi.fetchTree).mockResolvedValue(tree);
@@ -184,6 +185,10 @@ beforeEach(() => {
       pendingApproval: null,
     }),
   );
+}
+
+beforeEach(() => {
+  seedMocks();
 });
 
 afterEach(() => {
@@ -192,10 +197,28 @@ afterEach(() => {
 });
 
 describe('frontend builder page', () => {
+  /*
+   * Pay the page's cold mount once, here.
+   *
+   * Measured: this file's first test takes about 0.6s warm but over 5s while the
+   * whole suite is transforming and loading hundreds of files at once, because the
+   * first mount in a worker loads the page's module graph and starts React. The
+   * waits inside the tests are already 5s, so a cold mount of 5s used up the whole
+   * 5s test budget and the test was reported as a timeout even though its
+   * assertions were fine.
+   *
+   * This render asserts nothing and is thrown away, so no coverage is added or
+   * removed: it only moves the one-off cost out of any test's budget.
+   */
+  beforeAll(() => {
+    seedMocks();
+    renderPage().unmount();
+  }, 30_000);
+
   it('shows the project, real file totals and classified pages', async () => {
     renderPage();
-    // First test in the file, so it also pays the page's cold import; the default
-    // 1s wait is too tight when the whole suite is running at once.
+    // The mount is warm now, but this test also pays the page's first data load;
+    // the default 1s wait is too tight when the whole suite is running at once.
     expect(
       await screen.findByRole('heading', { name: 'Portfolio site', level: 1 }, { timeout: 5000 }),
     ).toBeDefined();
