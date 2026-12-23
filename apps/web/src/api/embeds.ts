@@ -20,6 +20,8 @@ export interface EmbedCapabilities {
   readonly maxEmbedsPerProject: number;
   readonly maxOrigins: number;
   readonly defaultExpiryDays: number | null;
+  /** Whether an absolute public embed host is configured; without it no snippet exists. */
+  readonly publicUrlConfigured: boolean;
   readonly statuses: readonly string[];
 }
 
@@ -51,7 +53,8 @@ export interface EmbedEventRecord {
 export interface CreatedEmbed {
   readonly embed: EmbedRecord;
   readonly token: string;
-  readonly embedUrlPath: string;
+  /** Absolute https URL on the configured embed host. Never relative. */
+  readonly embedUrl: string;
   readonly iframeSnippet: string;
 }
 
@@ -116,10 +119,16 @@ export async function createEmbed(
   if (!isRecord(raw) || typeof raw.token !== 'string' || typeof raw.iframeSnippet !== 'string') {
     throw new Error('The embed API returned a configuration this build cannot read.');
   }
+  const embedUrl = raw.embedUrl;
+  // A relative or missing URL is refused here rather than copied into somebody's
+  // page: a relative iframe source resolves against the parent's origin.
+  if (typeof embedUrl !== 'string' || !/^https?:\/\//.test(embedUrl)) {
+    throw new Error('The embed API did not return an absolute embed URL.');
+  }
   return {
     embed: embedOf(raw.embed),
     token: raw.token,
-    embedUrlPath: String(raw.embedUrlPath ?? ''),
+    embedUrl,
     iframeSnippet: raw.iframeSnippet,
   };
 }

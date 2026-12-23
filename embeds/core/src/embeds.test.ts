@@ -16,6 +16,8 @@ const OWNER = 'acct_owner';
 const STRANGER = 'acct_stranger';
 const PROJECT = { id: 'prj_1', ownerRef: OWNER, name: 'Invoicer', status: 'active', revision: 3 };
 const HTTPS = { requireHttps: true };
+/** A configured embed host. Never a default: the point is that it is configuration. */
+const EMBED_HOST = 'https://api.veltravia.example';
 
 async function expectCode(promise: Promise<unknown>, code: string): Promise<void> {
   const error = await promise.then(
@@ -37,6 +39,7 @@ function harness(overrides: { status?: string } = {}) {
     },
     store,
     identity: trustedEmbedIdentity([OWNER, STRANGER]),
+    publicEmbedBaseUrl: EMBED_HOST,
     now: () => new Date('2026-12-23T10:00:00.000Z'),
     newId: (() => {
       let n = 0;
@@ -208,8 +211,10 @@ describe('creating an embed', () => {
     const result = await created(manager);
     expect(result.embed.status).toBe('pending');
     expect(looksLikeToken(result.token)).toBe(true);
-    expect(result.embedUrlPath).toBe(`/embed/${result.token}`);
-    expect(result.iframeSnippet).toContain(`/embed/${result.token}`);
+    expect(result.embedUrl).toBe(`${EMBED_HOST}/embed/${result.token}`);
+    expect(result.iframeSnippet).toContain(`src="${EMBED_HOST}/embed/${result.token}"`);
+    // Never relative: a relative src resolves against the parent page's origin.
+    expect(result.iframeSnippet).not.toContain('src="/embed/');
     const stored = [...store.configurations.values()][0];
     expect(stored?.tokenHash).toBe(hashToken(result.token));
     expect(JSON.stringify(stored)).not.toContain(result.token);
@@ -326,6 +331,7 @@ describe('resolving a token', () => {
       },
       store,
       identity: trustedEmbedIdentity([OWNER]),
+      publicEmbedBaseUrl: EMBED_HOST,
       now: () => clock,
     });
     const result = await manager.createEmbed({
@@ -353,6 +359,7 @@ describe('resolving a token', () => {
       },
       store,
       identity: trustedEmbedIdentity([OWNER]),
+      publicEmbedBaseUrl: EMBED_HOST,
     });
     const result = await manager.createEmbed({
       callerProof: OWNER,
@@ -448,6 +455,7 @@ describe('changing an embed', () => {
       },
       store: new MemoryEmbedStore(),
       identity: trustedEmbedIdentity([OWNER]),
+      publicEmbedBaseUrl: EMBED_HOST,
       now: () => clock,
     });
     const result = await manager.createEmbed({
@@ -521,5 +529,113 @@ describe('changing an embed', () => {
       'embed.enabled',
     ]);
     expect(store.events.length).toBe(3);
+  });
+});
+
+describe('public embed URL', () => {
+  function build(base: string | null, options: { requireHttps?: boolean } = {}) {
+    return createEmbedManager({
+      projects: {
+        async getProject() {
+          return PROJECT;
+        },
+      },
+      store: new MemoryEmbedStore(),
+      identity: trustedEmbedIdentity([OWNER]),
+      publicEmbedBaseUrl: base,
+      ...options,
+    });
+  }
+
+  it('uses the configured host, and the snippet points at the absolute URL', async () => {
+    const result = await created(build('https://embed.veltravia.example'));
+    expect(result.embedUrl).toBe(`https://embed.veltravia.example/embed/${result.token}`);
+    expect(result.iframeSnippet).toContain(
+      `src="https://embed.veltravia.example/embed/${result.token}"`,
+    );
+  });
+
+  it('keeps a path prefix and drops a trailing slash instead of doubling it', async () => {
+    const result = await created(build('https://api.veltravia.example/'));
+    expect(result.embedUrl).toBe(`https://api.veltravia.example/embed/${result.token}`);
+    const prefixed = await created(build('https://veltravia.example/api/'));
+    expect(prefixed.embedUrl).toBe(`https://veltravia.example/api/embed/${prefixed.token}`);
+  });
+
+  it('never generates a relative URL, whatever the configuration', async () => {
+    const result = await created(build('https://embed.veltravia.example'));
+    for (const value of [result.embedUrl, result.iframeSnippet]) {
+      expect(value.includes('src="/embed/')).toBe(false);
+      expect(value.includes("'/embed/")).toBe(false);
+    }
+    expect(result.embedUrl.startsWith('https://')).toBe(true);
+  });
+
+  it('refuses creation when no public embed host is configured, and writes nothing', async () => {
+    const store = new MemoryEmbedStore();
+    const manager = createEmbedManager({
+      projects: {
+        async getProject() {
+          return PROJECT;
+        },
+      },
+      store,
+      identity: trustedEmbedIdentity([OWNER]),
+      publicEmbedBaseUrl: null,
+    });
+    await expectCode(created(manager), 'EMBED_PUBLIC_URL_UNAVAILABLE');
+    // No orphan row: an embed that could never be framed is not created at all.
+    expect(await store.listForProject(PROJECT.id)).toHaveLength(0);
+    expect((await manager.capabilities()).publicUrlConfigured).toBe(false);
+  });
+
+  it('refuses an insecure, credentialed, query-bearing or malformed host', async () => {
+    for (const base of [
+      'http://embed.veltravia.example',
+      'https://user:secret@embed.veltravia.example',
+      'https://embed.veltravia.example/?x=1',
+      'https://embed.veltravia.example/#frag',
+      'embed.veltravia.example',
+      'ftp://embed.veltravia.example',
+    ]) {
+      await expectCode(created(build(base, HTTPS)), 'EMBED_PUBLIC_URL_UNAVAILABLE');
+    }
+  });
+
+  it('allows http only for loopback when TLS is not required', async () => {
+    // requireHttps defaults to true, so local development opts out explicitly.
+    const local = await created(build('http://127.0.0.1:4000', { requireHttps: false }));
+    expect(local.embedUrl.startsWith('http://127.0.0.1:4000/embed/')).toBe(true);
+    await expectCode(
+      created(build('http://127.0.0.1:4000', HTTPS)),
+      'EMBED_PUBLIC_URL_UNAVAILABLE',
+    );
+  });
+
+  it('keeps the token out of the audit trail while the snippet carries it', async () => {
+    const store = new MemoryEmbedStore();
+    const manager = createEmbedManager({
+      projects: {
+        async getProject() {
+          return PROJECT;
+        },
+      },
+      store,
+      identity: trustedEmbedIdentity([OWNER]),
+      publicEmbedBaseUrl: EMBED_HOST,
+    });
+    const result = await created(manager);
+    const events = await store.history(result.embed.id);
+    const serialised = JSON.stringify(events);
+    expect(result.iframeSnippet).toContain(result.token);
+    expect(serialised).not.toContain(result.token);
+    expect(serialised.toLowerCase()).not.toContain(hashToken(result.token));
+  });
+
+  it('reports the configured state in capabilities, without printing the host', async () => {
+    const manager = build('https://embed.veltravia.example');
+    const capabilities = await manager.capabilities();
+    expect(capabilities.publicUrlConfigured).toBe(true);
+    expect(JSON.stringify(capabilities)).not.toContain('embed.veltravia.example');
   });
 });

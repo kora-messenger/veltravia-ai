@@ -81,6 +81,7 @@ describeDb('embed store (PostgreSQL)', () => {
       },
       store,
       identity: trustedEmbedIdentity([OWNER]),
+      publicEmbedBaseUrl: 'https://embed.veltravia.example',
       maxEmbedsPerProject: 50,
     });
   }, 60_000);

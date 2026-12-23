@@ -39,6 +39,8 @@ const STATUS: Record<EmbedErrorCode, number> = {
   EMBED_EXPIRED: 409,
   EMBED_PROJECT_INELIGIBLE: 409,
   EMBED_RATE_LIMITED: 429,
+  // A deployment problem, not a caller problem: the host is not there yet.
+  EMBED_PUBLIC_URL_UNAVAILABLE: 503,
 };
 
 function failure(reply: FastifyReply, error: unknown): FastifyReply {
@@ -146,7 +148,7 @@ export function registerEmbedRoutes(
         return reply.code(201).send({
           embed: created.embed,
           token: created.token,
-          embedUrlPath: created.embedUrlPath,
+          embedUrl: created.embedUrl,
           iframeSnippet: created.iframeSnippet,
         });
       } catch (error) {

@@ -9,6 +9,11 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 
+import Fastify from 'fastify';
+
+import { EmbedError } from '@veltravia/embed-core';
+
+import { registerEmbedRoutes } from './routes/embeds.js';
 import { buildApp } from './server.js';
 
 const apps: ReturnType<typeof buildApp>[] = [];
@@ -110,6 +115,42 @@ describe('embed routes', () => {
       const response = await app.inject({ method: 'GET', url });
       expect(response.headers['x-frame-options']).toBe('DENY');
     }
+  });
+
+  it('reports a missing public embed host as 503 instead of inventing a URL', async () => {
+    // The identity gate is not what is being tested here, so the route is mounted
+    // with a manager that reaches the public-URL refusal.
+    const app = Fastify();
+    registerEmbedRoutes(app, {
+      embeds: {
+        manager: {
+          async createEmbed() {
+            throw new EmbedError(
+              'EMBED_PUBLIC_URL_UNAVAILABLE',
+              'No public embed host is configured for this deployment.',
+            );
+          },
+        },
+        proofFor: () => ({}),
+      } as never,
+    });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/projects/prj_1/embeds',
+      payload: { name: 'Website', origins: ['https://example.com'] },
+    });
+    expect(response.statusCode).toBe(503);
+    expect((response.json() as { error: { code: string } }).error.code).toBe(
+      'EMBED_PUBLIC_URL_UNAVAILABLE',
+    );
+    await app.close();
+  });
+
+  it('tells the caller the embed host is unconfigured, without naming a domain', async () => {
+    const response = await make().inject({ method: 'GET', url: '/api/embed/capabilities' });
+    const capabilities = response.json().capabilities as { publicUrlConfigured: boolean };
+    expect(capabilities.publicUrlConfigured).toBe(false);
+    expect(response.body).not.toContain('veltraviaai.com');
   });
 
   it('is discovered by the Step 70 documentation generator', async () => {

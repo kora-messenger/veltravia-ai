@@ -1164,6 +1164,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     projects: projectEngine,
     ...(persistence?.stores?.embeds === undefined ? {} : { store: persistence.stores.embeds }),
     requireHttps: config.requiresHttps,
+    publicEmbedBaseUrl: config.publicEmbedUrl,
   });
   registerEmbedRoutes(app, { embeds });
 

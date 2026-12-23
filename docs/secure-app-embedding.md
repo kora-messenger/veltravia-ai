@@ -44,6 +44,38 @@ from `expires_at` and `unavailable` for an application that is no longer active.
 - Every change is a compare-and-set on `revision`, so two owners editing at once
   cannot overwrite each other's allowlist.
 
+## The generated embed URL
+
+A snippet is only generated from a **configured, validated absolute host**. Two
+mistakes this step had to remove:
+
+- A relative source (`src="/embed/<token>"`) is not an embed. Pasted into somebody
+  else's page it resolves against _their_ origin, so the frame either 404s or points
+  at a host that is not ours. Relative URLs are no longer generated anywhere.
+- A guessed host is worse than no snippet. `veltraviaai.com` is the product's
+  domain, not a deployment fact, so it is never assumed.
+
+Configuration, in order:
+
+1. `VELTRAVIA_PUBLIC_EMBED_URL` - an absolute base, for a deployment that serves
+   embeds from a different public host than the API clients call.
+2. `VELTRAVIA_PUBLIC_API_URL` - the API's own public address, reused as the base.
+3. Nothing. Then there is no embed base, and creation fails with
+   **`EMBED_PUBLIC_URL_UNAVAILABLE`** (HTTP **503**) explaining that the API host
+   must be deployed and configured first. No row is written, because an embed that
+   could never be framed is not an embed.
+
+Validation: absolute only, `https` required (the manager's `requireHttps` defaults
+to true), `http` tolerated only for loopback when TLS is explicitly not required,
+and credentials, queries, fragments, wildcards and unparseable values are all
+refused as unavailable rather than silently repaired. A path prefix is kept and a
+trailing slash is trimmed, so `https://host/api/` yields
+`https://host/api/embed/<token>`.
+
+The embed URL is `https://<configured host>/embed/<token>`, the iframe snippet
+uses exactly that URL, and `GET /api/embed/capabilities` reports
+`publicUrlConfigured` without printing the host.
+
 ## Tokens
 
 32 random bytes from the platform CSPRNG, base64url encoded (256 bits), shown
@@ -104,6 +136,9 @@ allowlist, never use `*`, and never treat a parent message as authentication.
 Project-scoped routes answer through the existing project guard first, so an
 application this caller does not own returns the same **404** as a missing one.
 
+Creation also returns **503 `EMBED_PUBLIC_URL_UNAVAILABLE`** when no public embed
+host is configured, and it never returns a relative `embedUrl`.
+
 ## Permissions
 
 Owner only. An embed is an owner decision; Step 68 sharing and Step 69
@@ -159,10 +194,17 @@ only reflects a status the server returned.
 - `apps/api/src/embeds.test.ts` (7): every owner route refuses with
   `EMBED_IDENTITY_UNAVAILABLE`, the public document's status and headers, DENY
   preserved elsewhere, and discovery by the Step 70 generator.
-- `apps/web/src/pages/EmbeddingPage.test.tsx` (5): the closed state replaces the
+- `apps/web/src/pages/EmbeddingPage.test.tsx` (7): the closed state replaces the
   controls, an unreachable service is reported instead of an empty list, an
   unreadable payload is refused, a pending embed is never labelled Active and no
-  preview is offered, and the loading state shows no controls.
+  preview is offered, the loading state shows no controls, creation is refused
+  while no public host is configured, and the URL shown is the absolute one the API
+  returned.
+- `embeds/core/src/embeds.test.ts` also proves the public-URL rules: the configured
+  host is used, the snippet points at the absolute URL, a path prefix is preserved,
+  a relative URL is never produced, an unset or insecure or credentialed or
+  query-bearing host fails with `EMBED_PUBLIC_URL_UNAVAILABLE` and writes no row,
+  and the token appears in the snippet but never in the audit.
 
 Browser-enforced framing is **not** verified by these tests. The policy string is
 asserted; proving the browser applies it needs a real cross-origin browser run,

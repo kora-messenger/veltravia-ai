@@ -210,7 +210,16 @@ export function EmbeddingPage({ projectId, fetchImpl }: EmbeddingPageProps) {
           Exact origins only. Subdomains and other schemes are separate entries, and a wildcard is
           refused. Up to {state.capabilities.maxOrigins} origins.
         </p>
-        <Button onClick={() => void onCreate()} disabled={origins.length === 0}>
+        {state.capabilities.publicUrlConfigured ? null : (
+          <p className="v-muted" role="note">
+            No public embed host is configured for this deployment, so no embed URL or iframe
+            snippet can be generated yet. Deploy the API, then set its public https address.
+          </p>
+        )}
+        <Button
+          onClick={() => void onCreate()}
+          disabled={origins.length === 0 || !state.capabilities.publicUrlConfigured}
+        >
           Create embed
         </Button>
       </div>
@@ -222,8 +231,8 @@ export function EmbeddingPage({ projectId, fetchImpl }: EmbeddingPageProps) {
             This is the only time the token is shown. It is stored as a hash, so it cannot be
             recovered, only replaced.
           </p>
-          <Input label="Embed URL" readOnly value={created.embedUrlPath} />
-          <Button variant="secondary" onClick={() => void onCopy(created.embedUrlPath, 'url')}>
+          <Input label="Embed URL" readOnly value={created.embedUrl} />
+          <Button variant="secondary" onClick={() => void onCopy(created.embedUrl, 'url')}>
             {copied === 'url' ? 'Copied' : 'Copy URL'}
           </Button>
           <label htmlFor="embed-snippet">iframe snippet</label>

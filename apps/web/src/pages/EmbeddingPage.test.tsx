@@ -6,7 +6,7 @@
  * closed deployment, an unreachable service, an unreadable payload, an empty list,
  * and a real configuration whose status the server returned.
  */
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { EmbeddingPage } from './EmbeddingPage';
@@ -29,6 +29,7 @@ const CLOSED = {
     maxEmbedsPerProject: 5,
     maxOrigins: 10,
     defaultExpiryDays: null,
+    publicUrlConfigured: true,
     statuses: ['pending', 'active', 'disabled', 'revoked', 'expired', 'unavailable'],
   },
 };
@@ -93,6 +94,49 @@ describe('embedding screen', () => {
     // does not offer to show something it cannot show.
     expect(screen.queryByRole('button', { name: /preview/i })).toBeNull();
     expect(screen.getByText('https://example.com')).toBeTruthy();
+  });
+
+  it('will not offer to create an embed when no public host is configured', async () => {
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/capabilities')) {
+        return jsonResponse({
+          capabilities: { ...OPEN.capabilities, publicUrlConfigured: false },
+        });
+      }
+      return jsonResponse({ embeds: [] });
+    }) as unknown as typeof fetch;
+    render(<EmbeddingPage projectId="prj_1" fetchImpl={fetchImpl} />);
+    await waitFor(() => expect(screen.getByRole('note')).toBeTruthy());
+    expect(screen.getByText(/Deploy the API, then set its public https address/)).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: 'Create embed' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it('shows the absolute embed URL the API returned, never a relative one', async () => {
+    const created = {
+      embed: { ...EMBED, status: 'pending' },
+      token: 'tok_secret',
+      embedUrl: 'https://embed.veltravia.example/embed/tok_secret',
+      iframeSnippet: '<iframe src="https://embed.veltravia.example/embed/tok_secret"></iframe>',
+    };
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/capabilities')) return jsonResponse(OPEN);
+      if (init?.method === 'POST') return jsonResponse(created);
+      return jsonResponse({ embeds: [EMBED] });
+    }) as unknown as typeof fetch;
+    render(<EmbeddingPage projectId="prj_1" fetchImpl={fetchImpl} />);
+    await waitFor(() => expect(screen.getByText('Marketing site')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('Approved origins'), {
+      target: { value: 'https://example.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create embed' }));
+    await waitFor(() => expect(screen.getByLabelText('Embed URL')).toBeTruthy());
+    const urlField = screen.getByLabelText('Embed URL') as HTMLInputElement;
+    expect(urlField.value).toBe('https://embed.veltravia.example/embed/tok_secret');
+    expect(urlField.value.startsWith('/embed/')).toBe(false);
   });
 
   it('offers no controls at all while the service is loading', () => {

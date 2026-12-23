@@ -22,6 +22,7 @@ import {
   type SetStatusInput,
   type UpdateEmbedInput,
 } from './types.js';
+import { embedUrlFor, normaliseEmbedBaseUrl } from './public-url.js';
 import { EmbedError } from './errors.js';
 import { normaliseOrigins } from './origins.js';
 import { embedFrameHeaders } from './csp.js';
@@ -42,6 +43,14 @@ export interface EmbedManagerOptions {
   readonly newId?: () => string;
   /** Production requires https origins. */
   readonly requireHttps?: boolean;
+  /**
+   * The absolute public base of the API that serves `/embed/:token`.
+   *
+   * Null means nobody configured one, and then no snippet is generated at all:
+   * a relative `/embed/<token>` is not an external embed, and a guessed host is
+   * worse than no snippet.
+   */
+  readonly publicEmbedBaseUrl?: string | null;
   readonly maxEmbedsPerProject?: number;
   readonly defaultExpiryDays?: number | null;
 }
@@ -54,6 +63,8 @@ export interface EmbedCapabilities {
   readonly maxEmbedsPerProject: number;
   readonly maxOrigins: number;
   readonly defaultExpiryDays: number | null;
+  /** Whether an absolute public embed host is configured for snippets. */
+  readonly publicUrlConfigured: boolean;
   readonly statuses: readonly string[];
 }
 
@@ -76,7 +87,8 @@ export interface CreatedEmbed {
   readonly embed: EmbedView;
   /** Returned once, never stored in plaintext and never written to the audit. */
   readonly token: string;
-  readonly embedUrlPath: string;
+  /** Absolute https URL on the configured embed host. Never relative. */
+  readonly embedUrl: string;
   readonly iframeSnippet: string;
 }
 
@@ -227,9 +239,9 @@ export function createEmbedManager(options: EmbedManagerOptions): EmbedManager {
     return parsed.toISOString();
   }
 
-  function iframeSnippet(token: string): string {
+  function iframeSnippet(embedUrl: string): string {
     return (
-      `<iframe src="/embed/${token}" title="Veltravia AI application" ` +
+      `<iframe src="${embedUrl}" title="Veltravia AI application" ` +
       'width="100%" height="640" style="border:0" loading="lazy" ' +
       'referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin"></iframe>'
     );
@@ -245,8 +257,27 @@ export function createEmbedManager(options: EmbedManagerOptions): EmbedManager {
       maxEmbedsPerProject: maxEmbeds,
       maxOrigins: 10,
       defaultExpiryDays,
+      publicUrlConfigured: publicBase() !== null,
       statuses: EMBED_STATUSES,
     };
+  }
+
+  /**
+   * The base is resolved once, and a bad or missing value refuses creation
+   * outright: no row is written for an embed that could never be framed, and no
+   * relative or guessed URL is ever handed back.
+   */
+  /**
+   * Resolved per call, never at construction: a bad value must reach the caller as
+   * `EMBED_PUBLIC_URL_UNAVAILABLE` through the normal error path, not crash the
+   * process that merely built the manager.
+   */
+  function publicBase(): string | null {
+    try {
+      return normaliseEmbedBaseUrl(options.publicEmbedBaseUrl ?? null, { requireHttps });
+    } catch {
+      return null;
+    }
   }
 
   async function createEmbed(input: CreateEmbedInput): Promise<CreatedEmbed> {
@@ -266,6 +297,16 @@ export function createEmbedManager(options: EmbedManagerOptions): EmbedManager {
       throw new EmbedError(
         'EMBED_INVALID_REQUEST',
         `This application already has ${String(maxEmbeds)} embeds. Revoke one before adding another.`,
+      );
+    }
+
+    const base = publicBase();
+    if (base === null) {
+      throw new EmbedError(
+        'EMBED_PUBLIC_URL_UNAVAILABLE',
+        'No public embed host is configured for this deployment, so no embed URL or iframe ' +
+          'snippet can be generated. Deploy the API, then set its public https address ' +
+          '(VELTRAVIA_PUBLIC_EMBED_URL or VELTRAVIA_PUBLIC_API_URL) and try again.',
       );
     }
 
@@ -302,8 +343,8 @@ export function createEmbedManager(options: EmbedManagerOptions): EmbedManager {
     return {
       embed: viewOf(saved),
       token,
-      embedUrlPath: `/embed/${token}`,
-      iframeSnippet: iframeSnippet(token),
+      embedUrl: embedUrlFor(base, token),
+      iframeSnippet: iframeSnippet(embedUrlFor(base, token)),
     };
   }
 

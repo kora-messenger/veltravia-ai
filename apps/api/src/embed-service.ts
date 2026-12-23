@@ -27,6 +27,7 @@ export interface EmbedService {
   readonly manager: EmbedManager;
   readonly identity: EmbedIdentityPort;
   readonly persistent: boolean;
+  readonly publicEmbedBaseUrl: string | null;
   proofFor(request: unknown): unknown;
 }
 
@@ -37,6 +38,8 @@ export interface CreateEmbedServiceOptions {
   readonly now?: () => Date;
   readonly newId?: () => string;
   readonly requireHttps?: boolean;
+  /** Absolute public base of the embed-serving API, or null when unconfigured. */
+  readonly publicEmbedBaseUrl?: string | null;
 }
 
 export function createEmbedService(options: CreateEmbedServiceOptions): EmbedService {
@@ -66,11 +69,13 @@ export function createEmbedService(options: CreateEmbedServiceOptions): EmbedSer
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.newId === undefined ? {} : { newId: options.newId }),
     ...(options.requireHttps === undefined ? {} : { requireHttps: options.requireHttps }),
+    publicEmbedBaseUrl: options.publicEmbedBaseUrl ?? null,
   });
   return {
     manager,
     identity,
     persistent: options.store !== undefined,
+    publicEmbedBaseUrl: options.publicEmbedBaseUrl ?? null,
     proofFor: (request) => ({ request }),
   };
 }

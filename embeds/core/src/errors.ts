@@ -18,7 +18,8 @@ export type EmbedErrorCode =
   | 'EMBED_REVOKED'
   | 'EMBED_EXPIRED'
   | 'EMBED_PROJECT_INELIGIBLE'
-  | 'EMBED_RATE_LIMITED';
+  | 'EMBED_RATE_LIMITED'
+  | 'EMBED_PUBLIC_URL_UNAVAILABLE';
 
 export class EmbedError extends Error {
   constructor(

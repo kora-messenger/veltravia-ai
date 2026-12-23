@@ -27,6 +27,12 @@ export interface DeploymentConfig {
   readonly corsOrigins: readonly string[];
   /** The API's own public address, as clients address it. */
   readonly publicUrl: string | null;
+  /**
+   * Absolute base of the API that serves `/embed/:token`, used to build embed URLs.
+   * Defaults to `publicUrl`; there is no built-in domain, because a guessed host
+   * would produce an authoritative-looking snippet that frames nothing.
+   */
+  readonly publicEmbedUrl: string | null;
   /** True when the deployment must arrive over TLS (staging, production). */
   readonly requiresHttps: boolean;
   /** Whether a forwarded-for header may be believed. Off unless stated. */
@@ -126,6 +132,21 @@ export function resolveDeploymentConfig(options: ResolveOptions = {}): Deploymen
     problems.push('VELTRAVIA_PUBLIC_API_URL is required so clients know where to call');
   }
 
+  /*
+   * The embed base is its own setting so an API can serve embeds from a different
+   * public host than the one clients call. It falls back to the API's own public
+   * URL, and to nothing else: no default domain is ever assumed.
+   */
+  const publicEmbedUrl = readEnv('VELTRAVIA_PUBLIC_EMBED_URL', { env }) ?? publicUrl;
+  if (publicEmbedUrl !== null) {
+    const finding = checkPublicUrl(publicEmbedUrl);
+    if (finding !== null) {
+      const message = finding.replace('VELTRAVIA_PUBLIC_API_URL', 'VELTRAVIA_PUBLIC_EMBED_URL');
+      if (remote || publicEmbedUrl.startsWith('http://')) problems.push(message);
+      else warnings.push(message);
+    }
+  }
+
   const storageDriver: StorageDriver =
     (readEnv('VELTRAVIA_STORAGE_DRIVER', { env }) ?? 'memory') === 'file' ? 'file' : 'memory';
   const dataDir = readEnv('VELTRAVIA_DATA_DIR', { env }) ?? null;
@@ -173,6 +194,7 @@ export function resolveDeploymentConfig(options: ResolveOptions = {}): Deploymen
     port: readIntEnv('API_PORT', 3000, { env }),
     corsOrigins: origins,
     publicUrl,
+    publicEmbedUrl,
     requiresHttps: remote,
     trustProxy,
     bodyLimitBytes: readIntEnv('VELTRAVIA_BODY_LIMIT_BYTES', 40 * 1024 * 1024, { env }),
