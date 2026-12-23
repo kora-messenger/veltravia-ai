@@ -118,6 +118,9 @@ const GroupsPage = lazy(() =>
 const TemplatesPage = lazy(() =>
   import('./pages/templates/TemplatesPage').then((m) => ({ default: m.TemplatesPage })),
 );
+const EmbeddingPage = lazy(() =>
+  import('./pages/EmbeddingPage').then((module) => ({ default: module.EmbeddingPage })),
+);
 const AppSettingsPage = lazy(() =>
   import('./pages/apps/AppSettingsPage').then((module) => ({ default: module.AppSettingsPage })),
 );
@@ -165,6 +168,12 @@ export function App() {
                         return <TemplatesPage />;
                       case 'trash':
                         return <TrashPage />;
+                      case 'project-embedding':
+                        return route.projectId === null ? (
+                          <ProjectsPage />
+                        ) : (
+                          <EmbeddingPage projectId={route.projectId} />
+                        );
                       case 'access-requests':
                         return <AccessRequestsPage />;
                       case 'api-docs':

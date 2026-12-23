@@ -101,6 +101,7 @@ export type RouteId =
   | 'project-github'
   | 'project-app'
   | 'project-lifecycle'
+  | 'project-embedding'
   | 'project-settings'
   | 'ai-providers'
   | 'model-routing'
@@ -126,6 +127,8 @@ const APP_PATTERN = /^#\/projects\/([A-Za-z0-9][A-Za-z0-9._-]*)\/app$/;
 const LIFECYCLE_PATTERN = /^#\/projects\/([A-Za-z0-9][A-Za-z0-9._-]*)\/lifecycle$/;
 /** Step 66: metadata and branding for one application. */
 const APP_SETTINGS_PATTERN = /^#\/projects\/([A-Za-z0-9][A-Za-z0-9._-]*)\/settings$/;
+/** Step 71: embedding configuration for one application. */
+const EMBEDDING_PATTERN = /^#\/projects\/([A-Za-z0-9][A-Za-z0-9._-]*)\/embedding$/;
 
 function routeForHash(hash: string): RouteState {
   // The assistant is the front door: an empty hash lands on the chat.
@@ -211,6 +214,14 @@ function routeForHash(hash: string): RouteState {
       id: 'project-lifecycle',
       title: 'Application settings',
       projectId: lifecycleMatch[1] ?? null,
+    };
+  }
+  const embeddingMatch = EMBEDDING_PATTERN.exec(hash);
+  if (embeddingMatch !== null) {
+    return {
+      id: 'project-embedding',
+      title: 'Embedding',
+      projectId: embeddingMatch[1] ?? null,
     };
   }
   const settingsMatch = APP_SETTINGS_PATTERN.exec(hash);

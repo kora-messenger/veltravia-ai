@@ -130,6 +130,23 @@ neither), `expires_at > created_at`, and `project_id` references `projects` with
   must render for a visitor who has never signed in.
 - Connect a trusted identity provider before any owner-facing embed call can work.
 
+## The web screen
+
+`#/projects/:projectId/embedding` (component `apps/web/src/pages/EmbeddingPage.tsx`,
+client `apps/web/src/api/embeds.ts`) shows the configuration, the approved origins,
+the generated URL and snippet, the lifecycle controls and the audit trail.
+
+On this deployment it renders one state and stops there: **embedding is closed**,
+with the server's own reason, and no create button. That is not a placeholder - it
+is the honest rendering of `GET /api/embed/capabilities` returning
+`enabled: false`. The rest of the screen is written against the real contract and
+becomes reachable when a trusted identity provider is connected.
+
+No preview is offered anywhere in it, because this deployment does not serve the
+application runtime; a preview would be a picture of something that is not there.
+A `pending` embed is labelled "Pending activation", never "Active", and the badge
+only reflects a status the server returned.
+
 ## Tests
 
 - `embeds/core/src/embeds.test.ts` (30): token entropy and hashing, origin
@@ -142,6 +159,10 @@ neither), `expires_at > created_at`, and `project_id` references `projects` with
 - `apps/api/src/embeds.test.ts` (7): every owner route refuses with
   `EMBED_IDENTITY_UNAVAILABLE`, the public document's status and headers, DENY
   preserved elsewhere, and discovery by the Step 70 generator.
+- `apps/web/src/pages/EmbeddingPage.test.tsx` (5): the closed state replaces the
+  controls, an unreachable service is reported instead of an empty list, an
+  unreadable payload is refused, a pending embed is never labelled Active and no
+  preview is offered, and the loading state shows no controls.
 
 Browser-enforced framing is **not** verified by these tests. The policy string is
 asserted; proving the browser applies it needs a real cross-origin browser run,
