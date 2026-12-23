@@ -59,13 +59,24 @@ export interface WorkflowStep {
   readonly dependsOn: readonly string[];
 }
 
+export interface WorkflowLayoutNode {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly label?: string;
+}
+
 export interface WorkflowRecord {
   readonly id: string;
   readonly projectId: string;
   readonly workspaceId: string | null;
   readonly name: string;
   readonly description: string;
-  readonly definition: { readonly steps: readonly WorkflowStep[] };
+  readonly definition: {
+    readonly steps: readonly WorkflowStep[];
+    /** Where each node sits on the canvas. Presentation only. */
+    readonly layout?: { readonly nodes: readonly WorkflowLayoutNode[] };
+  };
   readonly status: WorkflowStatus;
   readonly revision: number;
   readonly createdAt: string;
@@ -113,6 +124,50 @@ export interface WorkflowEventRecord {
   readonly kind: string;
   readonly occurredAt: string;
   readonly runId: string | null;
+}
+
+export interface BuilderPosition {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface BuilderNodeModel {
+  readonly id: string;
+  readonly action: string;
+  readonly label: string | null;
+  readonly input: Readonly<Record<string, unknown>>;
+  readonly position: BuilderPosition;
+}
+
+export interface BuilderEdgeModel {
+  readonly from: string;
+  readonly to: string;
+}
+
+export interface BuilderGraphModel {
+  readonly nodes: readonly BuilderNodeModel[];
+  readonly edges: readonly BuilderEdgeModel[];
+}
+
+export interface BuilderIssue {
+  readonly code: string;
+  readonly severity: 'error' | 'warning';
+  readonly nodeId: string | null;
+  readonly field: string | null;
+  readonly message: string;
+  readonly fix: string;
+}
+
+export interface BuilderAnalysis {
+  readonly executable: boolean;
+  readonly issues: readonly BuilderIssue[];
+  readonly order: readonly string[];
+  readonly definition: {
+    readonly steps: readonly WorkflowStep[];
+    readonly layout?: {
+      readonly nodes: readonly { id: string; x: number; y: number; label?: string }[];
+    };
+  } | null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -239,4 +294,95 @@ export async function retryRun(
     { ...options, method: 'POST', body: {} },
   );
   return runOf(isRecord(raw) ? raw.run : null);
+}
+
+/**
+ * Ask the server to check a canvas (Step 73).
+ *
+ * The server runs the same analysis the builder would, from the workflow core, so
+ * this is the authoritative answer: the screen shows what comes back here rather
+ * than keeping a second copy of the rules that could drift from the engine's.
+ */
+export async function validateWorkflowGraph(
+  input: { graph: BuilderGraphModel } | { definition: unknown },
+  options: { fetchImpl?: typeof fetch } = {},
+): Promise<BuilderAnalysis> {
+  const raw = await apiRequest<unknown>('/api/workflows/validate', {
+    ...options,
+    method: 'POST',
+    body: input,
+  });
+  const analysis = isRecord(raw) ? raw.analysis : null;
+  if (!isRecord(analysis) || typeof analysis.executable !== 'boolean') {
+    throw new Error('The workflow API returned a validation this build cannot read.');
+  }
+  return analysis as unknown as BuilderAnalysis;
+}
+
+export async function createWorkflow(
+  input: {
+    projectId: string;
+    name: string;
+    description?: string;
+    definition: unknown;
+  },
+  options: { fetchImpl?: typeof fetch } = {},
+): Promise<WorkflowRecord> {
+  const raw = await apiRequest<unknown>('/api/workflows', {
+    ...options,
+    method: 'POST',
+    body: {
+      projectId: input.projectId,
+      name: input.name,
+      ...(input.description === undefined ? {} : { description: input.description }),
+      definition: input.definition,
+    },
+  });
+  return workflowOf(isRecord(raw) ? raw.workflow : null);
+}
+
+export async function updateWorkflow(
+  input: {
+    workflowId: string;
+    revision: number;
+    name?: string;
+    description?: string;
+    definition?: unknown;
+  },
+  options: { fetchImpl?: typeof fetch } = {},
+): Promise<WorkflowRecord> {
+  const raw = await apiRequest<unknown>(`/api/workflows/${encodeURIComponent(input.workflowId)}`, {
+    ...options,
+    method: 'PATCH',
+    body: {
+      expectedRevision: input.revision,
+      ...(input.name === undefined ? {} : { name: input.name }),
+      ...(input.description === undefined ? {} : { description: input.description }),
+      ...(input.definition === undefined ? {} : { definition: input.definition }),
+    },
+  });
+  return workflowOf(isRecord(raw) ? raw.workflow : null);
+}
+
+export async function getWorkflow(
+  workflowId: string,
+  options: { fetchImpl?: typeof fetch } = {},
+): Promise<WorkflowRecord> {
+  const raw = await apiRequest<unknown>(
+    `/api/workflows/${encodeURIComponent(workflowId)}`,
+    options,
+  );
+  return workflowOf(isRecord(raw) ? raw.workflow : null);
+}
+
+/** The action catalogue the builder offers. */
+export async function listWorkflowActions(
+  options: { fetchImpl?: typeof fetch } = {},
+): Promise<readonly WorkflowAction[]> {
+  const raw = await apiRequest<unknown>('/api/workflows/actions', options);
+  const actions = isRecord(raw) ? raw.actions : null;
+  if (!Array.isArray(actions)) {
+    throw new Error('The workflow API returned an action list this build cannot read.');
+  }
+  return actions as unknown as readonly WorkflowAction[];
 }

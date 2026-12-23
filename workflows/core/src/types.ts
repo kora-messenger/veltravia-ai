@@ -60,8 +60,28 @@ export interface WorkflowStep {
   readonly dependsOn: readonly string[];
 }
 
+/**
+ * Where a node sits on the builder canvas (Step 73).
+ *
+ * Layout is presentation only: the engine never reads it, and a definition without
+ * it is still valid - a hand-written or API-created workflow simply has no saved
+ * canvas, and the builder lays it out for display. Keeping it beside `steps`
+ * rather than inside a step means the execution contract is unchanged.
+ */
+export interface WorkflowLayoutNode {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly label?: string;
+}
+
+export interface WorkflowLayout {
+  readonly nodes: readonly WorkflowLayoutNode[];
+}
+
 export interface WorkflowDefinition {
   readonly steps: readonly WorkflowStep[];
+  readonly layout?: WorkflowLayout;
 }
 
 export interface Workflow {

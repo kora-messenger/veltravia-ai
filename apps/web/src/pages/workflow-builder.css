@@ -1,0 +1,227 @@
+/*
+ * The workflow builder (Step 73).
+ *
+ * Uses the product's tokens: the canvas is a paper surface, nodes are cards on it,
+ * and every colour is a variable so the builder follows the design system instead
+ * of inventing a second palette.
+ */
+.v-wfb {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.v-wfb__headline {
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.v-wfb__banner {
+  border-left: 3px solid var(--v-border-strong, #c9c3bc);
+}
+
+.v-wfb__meta {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+
+.v-wfb__label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.v-wfb__label input,
+.v-wfb__label select {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--v-border, #e9e6e0);
+  border-radius: 8px;
+  background: var(--v-surface, #fff);
+  color: inherit;
+  min-width: 0;
+}
+
+.v-wfb__label input:focus-visible,
+.v-wfb__label select:focus-visible {
+  outline: 2px solid var(--v-accent, #6c4cff);
+  outline-offset: 1px;
+}
+
+.v-wfb__controls {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.v-wfb__body {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 220px minmax(0, 1fr) 300px;
+  align-items: start;
+}
+
+.v-wfb__stage {
+  padding: 0;
+  overflow: hidden;
+}
+
+.v-wfb__toolbar {
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--v-border, #e9e6e0);
+  flex-wrap: wrap;
+}
+
+.v-wfb__scroll {
+  overflow: auto;
+  max-height: 62vh;
+  background: var(--v-canvas, #f8f6f4);
+}
+
+.v-wfb__canvas {
+  position: relative;
+  background-image: radial-gradient(circle, rgba(0, 0, 0, 0.08) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.v-wfb__edges {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.v-wfb__edge {
+  fill: none;
+  stroke: var(--v-border-strong, #c9c3bc);
+  stroke-width: 2;
+}
+
+.v-wfb__node {
+  position: absolute;
+  border: 1px solid var(--v-border, #e9e6e0);
+  border-radius: 10px;
+  background: var(--v-surface, #fff);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+}
+
+.v-wfb__node--on {
+  border-color: var(--v-accent, #6c4cff);
+  box-shadow: 0 0 0 2px rgba(108, 76, 255, 0.18);
+}
+
+.v-wfb__node--error {
+  border-color: #b42318;
+}
+
+.v-wfb__node--from {
+  border-style: dashed;
+}
+
+.v-wfb__nodehead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--v-surface-muted, #f1eeea);
+  cursor: grab;
+  touch-action: none;
+  font-size: 12px;
+}
+
+.v-wfb__nodetitle {
+  font-weight: 600;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v-wfb__nodebody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.v-wfb__nodelist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.v-wfb__pick {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.v-wfb__pick--on {
+  border-color: var(--v-border, #e9e6e0);
+  background: var(--v-surface-muted, #f1eeea);
+}
+
+.v-wfb__issues {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: #b42318;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.v-wfb__summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Tablet: the inspector moves under the canvas. */
+@media (max-width: 1100px) {
+  .v-wfb__body {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+
+  .v-wfb__inspector {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Phone: one column, and the canvas keeps a usable height. */
+@media (max-width: 760px) {
+  .v-wfb__meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .v-wfb__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .v-wfb__scroll {
+    max-height: 52vh;
+  }
+
+  .v-wfb__stage,
+  .v-wfb__palette,
+  .v-wfb__inspector {
+    min-width: 0;
+  }
+}

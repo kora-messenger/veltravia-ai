@@ -17,6 +17,7 @@ import type { TaskManager } from '@veltravia/orchestration-core';
 import type { ProjectEngine } from '@veltravia/project-core';
 import {
   createWorkflowManager,
+  type WorkflowActionRegistry,
   unavailableWorkflowIdentity,
   MemoryWorkflowStore,
   type WorkflowIdentityPort,
@@ -30,6 +31,12 @@ import type { UsageService } from './usage-service.js';
 
 export interface WorkflowService {
   readonly manager: WorkflowManager;
+  /**
+   * The actions this process can run. The builder's validation route reads the
+   * same registry the manager executes with, so the canvas and the engine can
+   * never disagree about what exists.
+   */
+  readonly registry: WorkflowActionRegistry;
   readonly identity: WorkflowIdentityPort;
   readonly persistent: boolean;
   /** Opaque proof for the identity port. Never an owner name from a header. */
@@ -151,6 +158,7 @@ export function createWorkflowService(options: CreateWorkflowServiceOptions): Wo
   });
   return {
     manager,
+    registry: manager.registry,
     identity,
     persistent: options.store !== undefined,
     proofFor: (request) => ({ request }),

@@ -231,7 +231,7 @@ export const CLOSED_FEATURES: readonly ClosedFeature[] = [
     prefixes: ['/api/workflows'],
     // The catalogue routes describe the engine and carry no owner data, so they
     // stay open; only the routes that read or change an owner's workflows close.
-    exclude: ['/api/workflows/capabilities', '/api/workflows/actions'],
+    exclude: ['/api/workflows/capabilities', '/api/workflows/actions', '/api/workflows/validate'],
     methods: ['POST', 'PATCH', 'PUT', 'DELETE'],
     code: 'WORKFLOW_IDENTITY_UNAVAILABLE',
     reason:

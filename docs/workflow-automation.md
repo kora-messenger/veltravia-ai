@@ -233,10 +233,43 @@ Migration `029-workflows` adds three tables:
 Verified in order against a fresh, empty PostgreSQL 18.6 database: 29 migrations
 applied, 0 skipped, three `workflow*` tables and their indexes present.
 
+## The builder (Step 73)
+
+`#/workflows/new` and `#/workflows/<id>/edit` open the visual builder, reached from
+the automations list. It is a canvas over the same definition format, not a second
+one:
+
+- **Nodes** are steps: a registered action, a display name, input values, and a
+  position. Positions are stored in `definition.layout`, which the engine never
+  reads; a definition without it is still valid and the builder lays it out.
+- **Connections** become `dependsOn`. The canvas refuses a self-connection, a
+  duplicate line and a line that would close a loop, and `analyseGraph` refuses the
+  same things again - plus unreachable nodes, a missing required value, an unknown
+  field, a wrong type, a credential-shaped value and an action this deployment
+  cannot run - so a hand-made request gets the same answer as a click.
+- **Order.** The canvas is a graph; the engine runs a list. The builder linearises
+  the graph (topological order, stable by node order) and writes the dependency of
+  every step from its incoming lines, so a saved workflow is still the
+  backwards-only list Step 72 validates.
+- **Validation is the server's.** `POST /api/workflows/validate` runs the workflow
+  core's analysis and returns it, and the screen renders that answer instead of
+  keeping a second copy of the rules. The route is open like the catalogue: it is a
+  pure function of the request and the action registry, it reads no workflow and no
+  owner, and it means the canvas can be checked while saving is closed.
+- **Saving** goes through the existing create/update path with `expectedRevision`,
+  so a stale canvas gets `WORKFLOW_REVISION_CONFLICT` and the screen says the save
+  did not happen. No new table, no second lifecycle.
+- **Execution** is requested only through the Step 72 engine, and only when the
+  workflow is saved, executable and active. The screen names its state: valid and
+  saved, invalid and unsaved, ready for execution, execution unavailable, execution
+  in progress. With no identity provider it reads "Execution unavailable" and the
+  Save and Activate controls are disabled rather than failing on click.
+
 ## What is not here
 
-- No visual builder, no drag and drop (Step 73).
-- No workflow versions or rollback (Step 74).
+- No workflow versions or rollback (Step 74): the builder edits the current
+  definition, and history is the audit trail, not a restore point.
+- No templates, no copy, no import/export of a canvas.
 - No event triggers (Step 75) and no schedules (Step 76).
 - No background agent execution (Step 77): a step runs inside the request, bounded
   by its budget.

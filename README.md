@@ -2,7 +2,7 @@
 
 Veltravia AI is an advanced AI software-development platform. Its long-term goal is a system that can build web and mobile applications, backend systems and APIs, generate and modify code, test and debug projects, connect to multiple AI providers and external services, maintain project memory, and improve itself through a controlled, reviewed self-development process.
 
-**Current development stage: Step 72 complete. The workflow automation engine, on top of Step 71 secure app embedding, Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
+**Current development stage: Step 73 complete. The visual workflow builder, on top of Step 72's automation engine, Step 71 secure app embedding, Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
 
 Steps 37 to 41, in short (the paragraph below stops at Step 36 and is kept as written):
 
@@ -1191,6 +1191,32 @@ PostgreSQL-backed suite: **426 files passed, 2 skipped; 5,631 tests passed, 8 sk
 (`github-pages` 1.00 MB, serving `TemplatesPage-CJUI92A8.js` and `TemplatesPage-DB5UzCs6.css`);
 Android APK `49916934251` success (`veltravia-ai-debug-apk` 4.53 MB). Prettier, ESLint, TypeScript
 and the production build all pass.
+
+## Product Step 73 - Workflow builder and validation
+
+A canvas for building the workflows Step 72 runs: add steps from the registered
+action catalogue, connect them in order, fill in what each step needs, and see the
+problems before saving.
+
+- `workflows/core/src/builder.ts`: the graph model the canvas holds, with the rules
+  that stop a line becoming a loop, and `analyseGraph`, the single validator that
+  reports every problem against the node it belongs to, with the fix in words.
+- The canvas is a graph and the engine runs a list, so the builder linearises the
+  graph into exactly the `steps` list Step 72 validates. Node positions are stored
+  in `definition.layout`, which the engine never reads.
+- `POST /api/workflows/validate` checks a graph (or a stored definition) on the
+  server, from the same module, and the screen shows that answer rather than a
+  second opinion. It is open like the catalogue: it reads nothing of an owner.
+- Saving reuses the existing create/update path and `expectedRevision`, so a stale
+  canvas is refused instead of overwriting newer work. No new table, no new
+  lifecycle, no migration.
+- `#/workflows/new` and `#/workflows/<id>/edit`: palette, canvas with connection
+  lines, zoom, drag, inspector, validation summary and an explicit execution state.
+  Desktop, tablet and phone layouts.
+- With identity still unavailable, the builder edits and validates but saving and
+  running are disabled and explained. Nothing pretends to be saved or executed.
+
+See [docs/workflow-automation.md](docs/workflow-automation.md).
 
 ## Product Step 72 - Workflow automation engine
 

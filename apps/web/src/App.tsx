@@ -106,6 +106,11 @@ const SyncPage = lazy(() =>
   import('./pages/sync/SyncPage').then((module) => ({ default: module.SyncPage })),
 );
 const TrashPage = lazy(() => import('./pages/TrashPage').then((m) => ({ default: m.TrashPage })));
+const WorkflowBuilderPage = lazy(() =>
+  import('./pages/WorkflowBuilderPage').then((module) => ({
+    default: module.WorkflowBuilderPage,
+  })),
+);
 const WorkflowsPage = lazy(() =>
   import('./pages/WorkflowsPage').then((module) => ({ default: module.WorkflowsPage })),
 );
@@ -181,6 +186,13 @@ export function App() {
                         return <AccessRequestsPage />;
                       case 'workflows':
                         return <WorkflowsPage />;
+                      case 'workflow-builder':
+                        return (
+                          <WorkflowBuilderPage
+                            workflowId={route.workflowId ?? null}
+                            projectId={route.projectId}
+                          />
+                        );
                       case 'api-docs':
                         return <ApiDocsPage />;
                       case 'groups':

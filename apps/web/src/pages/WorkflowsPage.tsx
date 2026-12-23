@@ -227,6 +227,12 @@ export function WorkflowsPage({ projectId = null, fetchImpl }: WorkflowsPageProp
           Saved workflows that run steps on an application, with a record of every run. Definitions
           are validated against the actions this deployment can actually run.
         </p>
+        {/* The builder is reachable whether or not saving works: editing and checking do. */}
+        <p>
+          <a className="v-link" href="#/workflows/new">
+            Open the workflow builder
+          </a>
+        </p>
       </header>
 
       {notice !== null ? (
@@ -324,6 +330,9 @@ export function WorkflowsPage({ projectId = null, fetchImpl }: WorkflowsPageProp
                 <Button variant="ghost" onClick={() => void onOpen(workflow)}>
                   Run history
                 </Button>
+                <a className="v-link" href={`#/workflows/${workflow.id}/edit`}>
+                  Edit in builder
+                </a>
               </div>
 
               {openWorkflow === workflow.id ? (

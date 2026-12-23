@@ -182,6 +182,8 @@ export interface WorkflowManagerOptions {
 }
 
 export interface WorkflowManager {
+  /** The actions this manager can run. The builder validates against the same set. */
+  readonly registry: WorkflowActionRegistry;
   capabilities(): Promise<WorkflowCapabilities>;
   createWorkflow(input: CreateWorkflowInput): Promise<WorkflowView>;
   getWorkflow(callerProof: unknown, workflowId: string): Promise<WorkflowView>;
@@ -1163,6 +1165,7 @@ export function createWorkflowManager(options: WorkflowManagerOptions): Workflow
   }
 
   return {
+    registry: actions,
     capabilities,
     createWorkflow,
     getWorkflow,

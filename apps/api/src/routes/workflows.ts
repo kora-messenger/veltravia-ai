@@ -15,7 +15,15 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-import { WorkflowError, type WorkflowErrorCode } from '@veltravia/workflow-core';
+import {
+  analyseGraph,
+  fromDefinition,
+  validateDefinition,
+  WorkflowError,
+  type BuilderGraph,
+  type WorkflowActionRegistry,
+  type WorkflowErrorCode,
+} from '@veltravia/workflow-core';
 
 import { createRateLimiter } from '../rate-limit.js';
 import type { WorkflowService } from '../workflow-service.js';
@@ -91,16 +99,93 @@ function requiredRevision(payload: Record<string, unknown>): number {
   return revision;
 }
 
+/**
+ * Either shape is accepted: a canvas graph from the builder, or an already-stored
+ * definition. Both go through the same analysis, so an owner editing a saved
+ * workflow and one starting from nothing get the same answer.
+ */
+function analyseBuilderPayload(
+  payload: Record<string, unknown>,
+  registry: WorkflowActionRegistry,
+): ReturnType<typeof analyseGraph> {
+  const graph = payload['graph'];
+  if (graph !== undefined) {
+    if (typeof graph !== 'object' || graph === null || Array.isArray(graph)) {
+      throw new WorkflowError('WORKFLOW_INVALID_REQUEST', 'graph must be an object.');
+    }
+    const source = graph as Record<string, unknown>;
+    const nodes = source['nodes'];
+    const edges = source['edges'] ?? [];
+    if (!Array.isArray(nodes) || !Array.isArray(edges)) {
+      throw new WorkflowError(
+        'WORKFLOW_INVALID_REQUEST',
+        'A graph needs a nodes list and an edges list.',
+      );
+    }
+    if (nodes.length > 200 || edges.length > 400) {
+      throw new WorkflowError(
+        'WORKFLOW_INVALID_REQUEST',
+        'That graph is larger than a workflow can hold.',
+      );
+    }
+    // Shape only: the analysis is what judges the contents, and it reports each
+    // problem against the node it belongs to.
+    const safeNodes = nodes.map((node, index) => {
+      const record =
+        typeof node === 'object' && node !== null ? (node as Record<string, unknown>) : {};
+      const position =
+        typeof record['position'] === 'object' && record['position'] !== null
+          ? (record['position'] as Record<string, unknown>)
+          : {};
+      return {
+        id: typeof record['id'] === 'string' ? record['id'] : `node-${index}`,
+        action: typeof record['action'] === 'string' ? record['action'] : '',
+        label: typeof record['label'] === 'string' ? record['label'] : null,
+        input:
+          typeof record['input'] === 'object' && record['input'] !== null
+            ? (record['input'] as Record<string, unknown>)
+            : {},
+        position: {
+          x: typeof position['x'] === 'number' ? position['x'] : 0,
+          y: typeof position['y'] === 'number' ? position['y'] : 0,
+        },
+      };
+    });
+    const safeEdges = edges.map((edge) => {
+      const record =
+        typeof edge === 'object' && edge !== null ? (edge as Record<string, unknown>) : {};
+      return {
+        from: typeof record['from'] === 'string' ? record['from'] : '',
+        to: typeof record['to'] === 'string' ? record['to'] : '',
+      };
+    });
+    return analyseGraph({ nodes: safeNodes, edges: safeEdges } as BuilderGraph, registry);
+  }
+
+  const definition = payload['definition'];
+  if (definition === undefined) {
+    throw new WorkflowError(
+      'WORKFLOW_INVALID_REQUEST',
+      'Send either a graph or a definition to validate.',
+    );
+  }
+  // A stored definition is already ordered, so it becomes a graph and is analysed
+  // like any other - including the rules it could only break if it were hand-made.
+  const stored = validateDefinition(definition, registry);
+  return analyseGraph(fromDefinition(stored), registry);
+}
+
 export function registerWorkflowRoutes(
   app: FastifyInstance,
   options: { readonly workflows: WorkflowService },
 ): void {
-  const { manager, proofFor } = options.workflows;
+  const { manager, proofFor, registry } = options.workflows;
   const proof = (request: FastifyRequest) => proofFor(request);
 
   // Per-caller-of-record. With no trusted identity that is one bucket, which is
   // honest rather than useful; it still bounds a runaway client.
   const createLimiter = createRateLimiter({ max: 20, windowMs: 60_000 });
+  const validateLimiter = createRateLimiter({ max: 60, windowMs: 60_000 });
   const runLimiter = createRateLimiter({ max: 30, windowMs: 60_000 });
 
   app.get('/api/workflows/capabilities', async (_request, reply) => {
@@ -110,6 +195,40 @@ export function registerWorkflowRoutes(
   app.get('/api/workflows/actions', async (_request, reply) => {
     const capabilities = await manager.capabilities();
     return reply.send({ actions: capabilities.actions });
+  });
+
+  /**
+   * Check a builder graph without saving it (Step 73).
+   *
+   * This is open for the same reason the catalogue is: it is a pure function of
+   * the request and the action registry. It reads no workflow, no application and
+   * no owner, so it cannot be used to discover one, and it means the canvas can be
+   * checked by the server even while identity - and therefore saving - is closed.
+   *
+   * The answer is the same analysis the screen runs locally, from the same module,
+   * so the two cannot drift apart. The definition it returns is what would be
+   * saved, and it has already passed `validateDefinition`.
+   */
+  app.post('/api/workflows/validate', async (request, reply) => {
+    const wait = validateLimiter.take('workflow:validate');
+    if (wait > 0) {
+      return reply
+        .status(429)
+        .header('retry-after', String(wait))
+        .send({
+          error: {
+            code: 'WORKFLOW_RATE_LIMITED',
+            message: `Too many requests. Try again in ${wait} seconds.`,
+          },
+        });
+    }
+    const payload = body(request);
+    try {
+      const analysis = analyseBuilderPayload(payload, registry);
+      return reply.send({ analysis });
+    } catch (error) {
+      return failure(reply, error);
+    }
   });
 
   app.post('/api/workflows', async (request, reply) => {

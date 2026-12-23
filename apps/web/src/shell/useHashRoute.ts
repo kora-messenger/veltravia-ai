@@ -79,6 +79,7 @@ export type RouteId =
   | 'groups'
   | 'access-requests'
   | 'workflows'
+  | 'workflow-builder'
   | 'api-docs'
   | 'integrations'
   | 'files'
@@ -115,6 +116,8 @@ export interface RouteState {
   readonly id: RouteId;
   readonly title: string;
   readonly projectId: string | null;
+  /** Set only on the workflow builder: the workflow being edited, or null for a new one. */
+  readonly workflowId?: string | null;
 }
 
 const BILLING_PATTERN = /^#\/billing(?:\?.*)?$/;
@@ -130,6 +133,9 @@ const LIFECYCLE_PATTERN = /^#\/projects\/([A-Za-z0-9][A-Za-z0-9._-]*)\/lifecycle
 /** Step 66: metadata and branding for one application. */
 const APP_SETTINGS_PATTERN = /^#\/projects\/([A-Za-z0-9][A-Za-z0-9._-]*)\/settings$/;
 /** Step 71: embedding configuration for one application. */
+/** Step 73: the visual builder, for a new workflow or an existing one. */
+const WORKFLOW_BUILDER_PATTERN = /^#\/workflows\/([A-Za-z0-9][A-Za-z0-9._-]*)\/edit$/;
+const WORKFLOW_NEW_PATTERN = /^#\/workflows\/new(?:\?project=([A-Za-z0-9][A-Za-z0-9._-]*))?$/;
 const EMBEDDING_PATTERN = /^#\/projects\/([A-Za-z0-9][A-Za-z0-9._-]*)\/embedding$/;
 
 function routeForHash(hash: string): RouteState {
@@ -149,6 +155,24 @@ function routeForHash(hash: string): RouteState {
   }
   if (hash === '#/workflows') {
     return { id: 'workflows', title: 'Automations', projectId: null };
+  }
+  const newWorkflow = WORKFLOW_NEW_PATTERN.exec(hash);
+  if (newWorkflow !== null) {
+    return {
+      id: 'workflow-builder',
+      title: 'Workflow builder',
+      projectId: newWorkflow[1] ?? null,
+      workflowId: null,
+    };
+  }
+  const editWorkflow = WORKFLOW_BUILDER_PATTERN.exec(hash);
+  if (editWorkflow !== null) {
+    return {
+      id: 'workflow-builder',
+      title: 'Workflow builder',
+      projectId: null,
+      workflowId: editWorkflow[1] as string,
+    };
   }
   if (hash === '#/access-requests') {
     return { id: 'access-requests', title: 'Access requests', projectId: null };

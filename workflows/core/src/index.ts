@@ -11,6 +11,7 @@ export * from './errors.js';
 export * from './redaction.js';
 export * from './actions.js';
 export * from './builtin-actions.js';
+export * from './builder.js';
 export * from './definition.js';
 export * from './manager.js';
 export * from './testing.js';
