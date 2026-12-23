@@ -169,6 +169,8 @@ import { createOwnershipTransferService } from './ownership-transfer-service.js'
 import { registerOwnershipTransferRoutes } from './routes/ownership-transfers.js';
 import { createAccessRequestService } from './access-request-service.js';
 import { registerAccessRequestRoutes } from './routes/access-requests.js';
+import { createEmbedService } from './embed-service.js';
+import { registerEmbedRoutes } from './routes/embeds.js';
 import { createSharingService } from './sharing-service.js';
 import { recordRoutes } from './route-inventory.js';
 import { registerApiDocsRoutes } from './routes/api-docs.js';
@@ -1150,6 +1152,20 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       : { store: persistence.stores.accessRequests }),
   });
   registerAccessRequestRoutes(app, { access: accessRequests });
+
+  /*
+   * Step 71: secure app embedding.
+   *
+   * Registered with NO identity provider, like Steps 67 to 69: this deployment
+   * cannot prove who an owner is, so every owner-facing embed call fails closed.
+   * The public /embed/:token document is served from the token alone.
+   */
+  const embeds = createEmbedService({
+    projects: projectEngine,
+    ...(persistence?.stores?.embeds === undefined ? {} : { store: persistence.stores.embeds }),
+    requireHttps: config.requiresHttps,
+  });
+  registerEmbedRoutes(app, { embeds });
 
   /*
    * Step 70: the API reference. Registered last so the route inventory it reads

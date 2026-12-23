@@ -28,6 +28,7 @@ import { PostgresAppTrashStore } from './repositories/app-trash.js';
 import { PostgresAppMetadataEventStore } from './repositories/app-metadata.js';
 import { PostgresAppTransferStore } from './repositories/ownership-transfers.js';
 import { PostgresSharingStore } from './repositories/sharing.js';
+import { PostgresEmbedStore } from './repositories/embeds.js';
 import { PostgresAccessRequestStore } from './repositories/access-requests.js';
 import {
   PostgresInstantiationStore,
@@ -208,6 +209,7 @@ export interface PostgresStores {
   readonly appTransfers: PostgresAppTransferStore;
   readonly sharing: PostgresSharingStore;
   readonly accessRequests: PostgresAccessRequestStore;
+  readonly embeds: PostgresEmbedStore;
 }
 
 export function createPostgresStores(database: Database): PostgresStores {
@@ -255,6 +257,7 @@ export function createPostgresStores(database: Database): PostgresStores {
     appTransfers: new PostgresAppTransferStore(database),
     sharing: new PostgresSharingStore(database),
     accessRequests: new PostgresAccessRequestStore(database),
+    embeds: new PostgresEmbedStore(database),
   };
 }
 

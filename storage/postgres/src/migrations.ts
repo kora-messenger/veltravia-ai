@@ -44,6 +44,7 @@ import { migration024 } from './migrations/024-app-metadata.js';
 import { migration025 } from './migrations/025-ownership-transfers.js';
 import { migration026 } from './migrations/026-app-sharing.js';
 import { migration027 } from './migrations/027-access-requests.js';
+import { migration028 } from './migrations/028-app-embeds.js';
 import { migration015 } from './migrations/015-integration-credits.js';
 import { migration012 } from './migrations/012-credit-wallet.js';
 
@@ -81,6 +82,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migration025,
   migration026,
   migration027,
+  migration028,
 ].sort((a, b) => a.version.localeCompare(b.version));
 
 const MIGRATION_TABLE = 'veltravia_schema_migrations';

@@ -45,8 +45,20 @@ export function registerSecurity(app: FastifyInstance, options: RegisterSecurity
   const allowed = new Set(config.corsOrigins);
 
   app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
-    for (const [name, value] of Object.entries(BASELINE_HEADERS)) reply.header(name, value);
+    // The embed document is the one response that may be framed, and the route
+    // writes its own policy from the stored allowlist. Everything else keeps the
+    // blanket refusal, so this is a named exception rather than a relaxation.
+    const embedDocument = (request.url.split('?')[0] ?? '').startsWith('/embed/');
+    for (const [name, value] of Object.entries(BASELINE_HEADERS)) {
+      if (embedDocument && name === 'x-frame-options') continue;
+      reply.header(name, value);
+    }
     if (shouldNotCache(request.url)) reply.header('cache-control', 'no-store');
+
+    // A framed document is not a credentialed API call: the browser enforces its
+    // frame policy, and refusing a listed parent here would break the embed. So
+    // the CORS refusal does not apply to the embed document, and only to it.
+    if (embedDocument) return;
 
     const origin = request.headers.origin;
     if (origin === undefined) return;
