@@ -170,6 +170,8 @@ import { registerOwnershipTransferRoutes } from './routes/ownership-transfers.js
 import { createAccessRequestService } from './access-request-service.js';
 import { registerAccessRequestRoutes } from './routes/access-requests.js';
 import { createSharingService } from './sharing-service.js';
+import { recordRoutes } from './route-inventory.js';
+import { registerApiDocsRoutes } from './routes/api-docs.js';
 import { registerSharingRoutes } from './routes/sharing.js';
 import { createAppMetadataService } from './app-metadata-service.js';
 import { createTemplateService } from './template-service.js';
@@ -286,6 +288,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     // stripped - the API contract stays exact.
     ajv: { customOptions: { removeAdditional: false } },
   });
+
+  // Step 70: record every route as it is registered, so the API reference is
+  // derived from the real registration and cannot drift from it.
+  recordRoutes(app);
 
   // Deployment plumbing comes first: it decides who may call, how much they may
   // send and what an error may say, so no route can answer before it applies.
@@ -1144,6 +1150,12 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       : { store: persistence.stores.accessRequests }),
   });
   registerAccessRequestRoutes(app, { access: accessRequests });
+
+  /*
+   * Step 70: the API reference. Registered last so the route inventory it reads
+   * already holds every route this server serves, including these two.
+   */
+  registerApiDocsRoutes(app);
 
   /*
    * Step 64: the Trash surface, and the timer that makes the retention window a

@@ -1192,6 +1192,27 @@ PostgreSQL-backed suite: **426 files passed, 2 skipped; 5,631 tests passed, 8 sk
 Android APK `49916934251` success (`veltravia-ai-debug-apk` 4.53 MB). Prettier, ESLint, TypeScript
 and the production build all pass.
 
+## Product Step 70 - App API documentation
+
+The API documents itself. A Fastify `onRoute` hook records every route as the
+server registers it, and the OpenAPI 3.1 document is built from that inventory,
+so the reference cannot list an endpoint the server does not serve or miss one it
+does - a test compares the two in both directions.
+
+- `GET /api/docs` - interactive reference: search, method and category filters,
+  expandable operations, response detail, copy-specification button. Self-contained
+  HTML, so it needs nothing from the web build.
+- `GET /api/docs/openapi.json` - OpenAPI 3.1.0, validated in tests with
+  `@apidevtools/swagger-parser`.
+- `#/api-docs` in the application - counts of operational, simulated and closed
+  endpoints, with the same search over the specification the API publishes.
+
+Every operation states the identity boundary, and the closed ones
+(ownership transfers, sharing/groups, access requests) are marked unavailable
+with the 409 code they really return. Routes that declare no schema say so
+instead of documenting invented fields. See
+[docs/app-api-documentation.md](docs/app-api-documentation.md).
+
 ## Product Step 69 - Access requests and collaborators
 
 The reverse of an invitation: an account asks an owner for access, and the owner
