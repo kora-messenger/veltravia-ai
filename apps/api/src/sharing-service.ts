@@ -42,6 +42,8 @@ export interface SharingServiceOptions {
 export interface SharingService {
   readonly manager: SharingManager;
   readonly identity: SharingIdentityPort;
+  /** The store Step 69 reuses, so an access approval writes a real share row. */
+  readonly store: SharingStore;
   /** Opaque proof for the identity port. Never an owner name from a header. */
   proofFor(request: FastifyRequest): unknown;
   readonly persistent: boolean;
@@ -83,6 +85,7 @@ export function createSharingService(options: SharingServiceOptions): SharingSer
   return {
     manager,
     identity,
+    store,
     proofFor: (request) => ({ request }),
     persistent: options.store !== undefined,
   };

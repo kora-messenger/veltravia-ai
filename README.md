@@ -1191,3 +1191,29 @@ PostgreSQL-backed suite: **426 files passed, 2 skipped; 5,631 tests passed, 8 sk
 (`github-pages` 1.00 MB, serving `TemplatesPage-CJUI92A8.js` and `TemplatesPage-DB5UzCs6.css`);
 Android APK `49916934251` success (`veltravia-ai-debug-apk` 4.53 MB). Prettier, ESLint, TypeScript
 and the production build all pass.
+
+## Product Step 69 - Access requests and collaborators
+
+The reverse of an invitation: an account asks an owner for access, and the owner
+or an admin decides. An approval writes an ordinary Step 68 direct share inside
+the same PostgreSQL transaction as the decision, so there is still exactly one way
+to hold access.
+
+- `@veltravia/access-request-core`: six-state lifecycle, applicant and reviewer
+  rules, expiry, revision compare-and-set, and a manager that resolves the caller
+  through a trusted identity port before it reads anything.
+- Migration 027: `app_access_requests`, `app_access_request_links`, append-only
+  `app_access_request_events`. One pending request per application and applicant,
+  the owner can never be the applicant, and the decision fields are tied to the
+  status by check constraints.
+- An application id is not a permission to ask: a request arrives with an
+  owner-issued link code, and an unknown code answers exactly like a missing
+  application, so private applications stay undiscoverable.
+- HTTP surface plus two screens: Collaborators and access requests in application
+  settings, and `#/access-requests` for the applicant.
+- **Closed in this deployment.** There is no trusted authentication, so every
+  route answers `409 ACCESS_IDENTITY_UNAVAILABLE` and writes nothing. No
+  notification provider exists, so nothing claims to have been sent.
+
+62 new tests (32 domain, 11 PostgreSQL, 9 HTTP, 10 screens). Detail and the exact
+integration point: `docs/access-requests-collaborators.md`.

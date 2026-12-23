@@ -42,6 +42,7 @@ import {
 } from '../../components/ui';
 import { OwnershipTransferPanel } from './OwnershipTransferPanel';
 import { SharingPanel } from './SharingPanel';
+import { CollaboratorsPanel } from './CollaboratorsPanel';
 import './app-settings.css';
 
 const ICON_MAX_BYTES = 2 * 1024 * 1024;
@@ -548,6 +549,7 @@ export function AppSettingsPage({ projectId }: { projectId: string | null }) {
           </section>
 
           <SharingPanel projectId={id} />
+          <CollaboratorsPanel projectId={id} />
 
           <OwnershipTransferPanel projectId={id} />
 

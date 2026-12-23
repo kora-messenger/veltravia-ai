@@ -167,6 +167,8 @@ import { registerTemplateRoutes } from './routes/templates.js';
 import { registerAppMetadataRoutes } from './routes/app-metadata.js';
 import { createOwnershipTransferService } from './ownership-transfer-service.js';
 import { registerOwnershipTransferRoutes } from './routes/ownership-transfers.js';
+import { createAccessRequestService } from './access-request-service.js';
+import { registerAccessRequestRoutes } from './routes/access-requests.js';
 import { createSharingService } from './sharing-service.js';
 import { registerSharingRoutes } from './routes/sharing.js';
 import { createAppMetadataService } from './app-metadata-service.js';
@@ -1124,6 +1126,24 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     ...(persistence?.stores?.sharing === undefined ? {} : { store: persistence.stores.sharing }),
   });
   registerSharingRoutes(app, { sharing });
+
+  /*
+   * Step 69: access requests and collaborators.
+   *
+   * Registered with NO identity provider, for the same reason as Step 67 and
+   * Step 68: this deployment cannot verify that a caller is the account they
+   * name. It reuses the Step 68 sharing store, so an approval writes a real
+   * `app_shares` row through the same permission model - there is no second way
+   * to hold access.
+   */
+  const accessRequests = createAccessRequestService({
+    projects: projectEngine,
+    sharing: sharing.store,
+    ...(persistence?.stores?.accessRequests === undefined
+      ? {}
+      : { store: persistence.stores.accessRequests }),
+  });
+  registerAccessRequestRoutes(app, { access: accessRequests });
 
   /*
    * Step 64: the Trash surface, and the timer that makes the retention window a
