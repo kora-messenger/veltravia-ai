@@ -206,14 +206,16 @@ describeDb('embed store (PostgreSQL)', () => {
       activate: true,
     });
     // (the per-project cap is exercised by the domain suite, not here)
+    // Ids are unique per run: this suite shares one database with the others.
+    const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const configuration: EmbedConfiguration = {
       ...(await store.get(mine.embed.id))!,
-      id: 'emb_foreign',
+      id: `emb_foreign_${suffix}`,
       projectId: other.id,
       tokenHash: issueToken().hash,
     };
     await store.create(configuration, {
-      id: 'ev_foreign',
+      id: `ev_foreign_${suffix}`,
       embedId: configuration.id,
       projectId: other.id,
       kind: 'embed.created',
