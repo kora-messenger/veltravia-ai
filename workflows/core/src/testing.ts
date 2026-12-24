@@ -14,6 +14,56 @@ import type {
   WorkflowStore,
 } from './types.js';
 import { isActiveRunStatus } from './types.js';
+import type { WorkflowVersion, WorkflowVersionPort } from './versions.js';
+
+/**
+ * In-memory version history (Step 74), for tests and for a deployment without a
+ * database. Immutability is enforced here the same way Postgres enforces it: a
+ * recorded snapshot is never handed back for mutation, and a version number can
+ * only be written once.
+ */
+export class MemoryWorkflowVersionStore implements WorkflowVersionPort {
+  readonly #versions = new Map<string, WorkflowVersion[]>();
+
+  async record(version: WorkflowVersion): Promise<WorkflowVersion> {
+    const key = `${version.ownerRef}:${version.workflowId}`;
+    const existing = this.#versions.get(key) ?? [];
+    if (existing.some((candidate) => candidate.version === version.version)) {
+      throw new WorkflowError(
+        'WORKFLOW_INVALID_REQUEST',
+        `Version ${version.version} of this workflow already exists.`,
+      );
+    }
+    const frozen = Object.freeze({
+      ...version,
+      definition: Object.freeze({
+        ...version.definition,
+        steps: Object.freeze(version.definition.steps.map((step) => Object.freeze({ ...step }))),
+      }),
+    });
+    this.#versions.set(key, [...existing, frozen].sort((left, right) => left.version - right.version));
+    return frozen;
+  }
+
+  async list(ownerRef: string, workflowId: string): Promise<readonly WorkflowVersion[]> {
+    const all = this.#versions.get(`${ownerRef}:${workflowId}`) ?? [];
+    return all.slice().sort((left, right) => right.version - left.version);
+  }
+
+  async get(
+    ownerRef: string,
+    workflowId: string,
+    version: number,
+  ): Promise<WorkflowVersion | null> {
+    const all = this.#versions.get(`${ownerRef}:${workflowId}`) ?? [];
+    return all.find((candidate) => candidate.version === version) ?? null;
+  }
+
+  async latest(ownerRef: string, workflowId: string): Promise<WorkflowVersion | null> {
+    const all = this.#versions.get(`${ownerRef}:${workflowId}`) ?? [];
+    return all.length === 0 ? null : (all[all.length - 1] as WorkflowVersion);
+  }
+}
 
 export class MemoryWorkflowStore implements WorkflowStore {
   readonly #workflows = new Map<string, Workflow>();

@@ -1186,6 +1186,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     ...(persistence?.stores?.workflows === undefined
       ? {}
       : { store: persistence.stores.workflows }),
+    // Version history is durable when the database is: same lifecycle, no second store.
+    ...(persistence?.stores?.workflowVersions === undefined
+      ? {}
+      : { versions: persistence.stores.workflowVersions }),
   });
   registerWorkflowRoutes(app, { workflows });
 

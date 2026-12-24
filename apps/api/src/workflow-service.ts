@@ -20,11 +20,13 @@ import {
   type WorkflowActionRegistry,
   unavailableWorkflowIdentity,
   MemoryWorkflowStore,
+  MemoryWorkflowVersionStore,
   type WorkflowIdentityPort,
   type WorkflowManager,
   type WorkflowMeteringPort,
   type WorkflowStore,
   type WorkflowTaskPort,
+  type WorkflowVersionPort,
 } from '@veltravia/workflow-core';
 
 import type { UsageService } from './usage-service.js';
@@ -38,6 +40,7 @@ export interface WorkflowService {
    */
   readonly registry: WorkflowActionRegistry;
   readonly identity: WorkflowIdentityPort;
+  readonly versions: WorkflowVersionPort | null;
   readonly persistent: boolean;
   /** Opaque proof for the identity port. Never an owner name from a header. */
   proofFor(request: unknown): unknown;
@@ -49,6 +52,8 @@ export interface CreateWorkflowServiceOptions {
   readonly tasks: TaskManager | null;
   readonly usage?: UsageService | null;
   readonly store?: WorkflowStore;
+  /** Version history. Without one the manager keeps no snapshots. */
+  readonly versions?: WorkflowVersionPort | null;
   readonly identity?: WorkflowIdentityPort;
   readonly now?: () => Date;
   readonly newId?: (prefix: string) => string;
@@ -132,6 +137,8 @@ export function createWorkflowService(options: CreateWorkflowServiceOptions): Wo
         'editing, activating and running a workflow is closed until real authentication is connected.',
     );
   const store = options.store ?? new MemoryWorkflowStore();
+  const versionsPort: WorkflowVersionPort | null =
+    options.versions === undefined ? new MemoryWorkflowVersionStore() : options.versions;
   const manager = createWorkflowManager({
     projects: {
       async getProject(projectId: string) {
@@ -147,6 +154,7 @@ export function createWorkflowService(options: CreateWorkflowServiceOptions): Wo
     },
     store,
     identity,
+    versions: versionsPort,
     tasks: options.tasks === null ? null : createTaskWorkflowPort(options.tasks),
     // The credit seam is the existing usage service, not a new ledger.
     metering:
@@ -159,6 +167,7 @@ export function createWorkflowService(options: CreateWorkflowServiceOptions): Wo
   return {
     manager,
     registry: manager.registry,
+    versions: versionsPort,
     identity,
     persistent: options.store !== undefined,
     proofFor: (request) => ({ request }),

@@ -386,3 +386,88 @@ export async function listWorkflowActions(
   }
   return actions as unknown as readonly WorkflowAction[];
 }
+
+/* ------------------------------------------------ version history (Step 74) */
+
+export interface WorkflowVersionRecord {
+  readonly id: string;
+  readonly workflowId: string;
+  readonly version: number;
+  readonly revision: number;
+  readonly name: string;
+  readonly description: string;
+  readonly checksum: string;
+  readonly source: 'save' | 'restore' | 'recovered';
+  readonly restoredFrom: number | null;
+  readonly createdBy: string | null;
+  readonly createdAt: string;
+  readonly definition: {
+    readonly steps: readonly WorkflowStep[];
+    readonly layout?: { readonly nodes: readonly WorkflowLayoutNode[] };
+  };
+}
+
+export interface WorkflowVersionDiff {
+  readonly identical: boolean;
+  readonly nameChanged: boolean;
+  readonly descriptionChanged: boolean;
+  readonly fromName: string;
+  readonly toName: string;
+  readonly added: readonly string[];
+  readonly removed: readonly string[];
+  readonly changed: readonly { readonly id: string; readonly changes: readonly string[] }[];
+  readonly reordered: boolean;
+}
+
+export async function listWorkflowVersions(
+  workflowId: string,
+  options: { fetchImpl?: typeof fetch } = {},
+): Promise<{ versions: readonly WorkflowVersionRecord[]; recovered: boolean }> {
+  const raw = await apiRequest<unknown>(
+    `/api/workflows/${encodeURIComponent(workflowId)}/versions`,
+    options,
+  );
+  const versions = isRecord(raw) ? raw.versions : null;
+  if (!Array.isArray(versions)) {
+    throw new Error('The workflow API returned a version list this build cannot read.');
+  }
+  return {
+    versions: versions as readonly WorkflowVersionRecord[],
+    recovered: isRecord(raw) && raw.recovered === true,
+  };
+}
+
+export async function compareWorkflowVersions(
+  workflowId: string,
+  from: number,
+  to: number | 'current',
+  options: { fetchImpl?: typeof fetch } = {},
+): Promise<WorkflowVersionDiff> {
+  const query = `?from=${from}&to=${to === 'current' ? 'current' : String(to)}`;
+  const raw = await apiRequest<unknown>(
+    `/api/workflows/${encodeURIComponent(workflowId)}/versions/compare${query}`,
+    options,
+  );
+  const diff = isRecord(raw) ? raw.diff : null;
+  if (!isRecord(diff)) {
+    throw new Error('The workflow API returned a comparison this build cannot read.');
+  }
+  return diff as unknown as WorkflowVersionDiff;
+}
+
+export async function restoreWorkflowVersion(
+  workflowId: string,
+  version: number,
+  expectedRevision: number,
+  options: { fetchImpl?: typeof fetch } = {},
+): Promise<WorkflowRecord> {
+  const raw = await apiRequest<unknown>(
+    `/api/workflows/${encodeURIComponent(workflowId)}/versions/${version}/restore`,
+    { ...options, method: 'POST', body: { expectedRevision } },
+  );
+  const workflow = isRecord(raw) ? raw.workflow : null;
+  if (!isRecord(workflow)) {
+    throw new Error('The workflow API returned a restore result this build cannot read.');
+  }
+  return workflow as unknown as WorkflowRecord;
+}

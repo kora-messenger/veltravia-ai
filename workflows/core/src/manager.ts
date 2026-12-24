@@ -23,6 +23,17 @@ import { projectReadAction, runNoteAction } from './builtin-actions.js';
 import { definitionSummary, validateDefinition, validateWorkflowText } from './definition.js';
 import { WorkflowError } from './errors.js';
 import { redactedMessage, redactedRecord } from './redaction.js';
+import {
+  checksumOf,
+  compareSnapshots,
+  snapshotOf,
+  VERSION_LIMITS,
+  type VersionDiff,
+  type VersionSnapshot,
+  type WorkflowVersion,
+  type WorkflowVersionPort,
+  type WorkflowVersionSource,
+} from './versions.js';
 import type {
   Workflow,
   WorkflowDefinition,
@@ -179,6 +190,8 @@ export interface WorkflowManagerOptions {
   readonly metering?: WorkflowMeteringPort | null;
   readonly now?: () => Date;
   readonly newId?: (prefix: string) => string;
+  /** Version history (Step 74). Without one, snapshots are simply not kept. */
+  readonly versions?: WorkflowVersionPort | null;
 }
 
 export interface WorkflowManager {
@@ -201,6 +214,27 @@ export interface WorkflowManager {
   }): Promise<readonly WorkflowRunView[]>;
   cancelRun(input: RunRefInput & { readonly reason?: string }): Promise<WorkflowRunView>;
   retryRun(input: RunRefInput): Promise<WorkflowRunView>;
+  listVersions(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+  }): Promise<{ readonly versions: readonly WorkflowVersion[]; readonly recovered: boolean }>;
+  getVersion(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+    readonly version: number;
+  }): Promise<WorkflowVersion>;
+  compareVersions(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+    readonly from: number;
+    readonly to: number | 'current';
+  }): Promise<VersionDiff>;
+  restoreVersion(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+    readonly version: number;
+    readonly expectedRevision: number;
+  }): Promise<{ readonly workflow: WorkflowView; readonly version: WorkflowVersion }>;
   history(
     callerProof: unknown,
     workflowId: string,
@@ -334,6 +368,7 @@ export function createWorkflowManager(options: WorkflowManagerOptions): Workflow
     options.actions ?? createActionRegistry([projectReadAction(options.projects), runNoteAction()]);
   const tasks = options.tasks ?? null;
   const metering = options.metering ?? null;
+  const versions = options.versions ?? null;
   const nowIso = () => now().toISOString();
 
   function event(
@@ -502,6 +537,7 @@ export function createWorkflowManager(options: WorkflowManagerOptions): Workflow
       workflow,
       event(workflow.id, null, 'workflow.created', owner, definitionSummary(definition)),
     );
+    await recordVersion(saved, 'save', null);
     return viewOf(saved);
   }
 
@@ -527,7 +563,13 @@ export function createWorkflowManager(options: WorkflowManagerOptions): Workflow
       .map(viewOf);
   }
 
-  async function updateWorkflow(input: UpdateWorkflowInput): Promise<WorkflowView> {
+  async function updateWorkflow(
+    input: UpdateWorkflowInput,
+    meta: { readonly source: WorkflowVersionSource; readonly restoredFrom: number | null } = {
+      source: 'save',
+      restoredFrom: null,
+    },
+  ): Promise<WorkflowView> {
     const owner = await actor(input.callerProof);
     const workflow = await ownedWorkflow(owner, input.workflowId);
     if (workflow.status === 'archived') {
@@ -555,11 +597,15 @@ export function createWorkflowManager(options: WorkflowManagerOptions): Workflow
     const description =
       input.description === undefined
         ? workflow.description
-        : validateWorkflowText(
-            input.description,
-            'description',
-            WORKFLOW_LIMITS.maxDescriptionLength,
-          );
+        : // An empty description is a real choice, and creation already accepts it;
+          // refusing it here would make a restore of an undescribed version impossible.
+          input.description === ''
+          ? ''
+          : validateWorkflowText(
+              input.description,
+              'description',
+              WORKFLOW_LIMITS.maxDescriptionLength,
+            );
 
     const updated: Workflow = {
       ...workflow,
@@ -573,6 +619,7 @@ export function createWorkflowManager(options: WorkflowManagerOptions): Workflow
       workflow.revision,
       event(workflow.id, null, 'workflow.updated', owner, definitionSummary(definition)),
     );
+    await recordVersion(saved, meta.source, meta.restoredFrom, owner);
     return viewOf(saved);
   }
 
@@ -1164,6 +1211,222 @@ export function createWorkflowManager(options: WorkflowManagerOptions): Workflow
     }));
   }
 
+
+  /* ---------------------------------------------------- version history (Step 74) */
+
+  /**
+   * Append a snapshot of the workflow as it now stands.
+   *
+   * Skips a save that changed nothing, so the history is a list of decisions. A
+   * failure here never fails the save: the workflow row is already the truth, and
+   * a missing snapshot is healed by `reconcileVersions` on the next read. The
+   * refusal is written to the audit so the gap is visible rather than silent.
+   */
+  async function recordVersion(
+    workflow: Workflow,
+    source: WorkflowVersionSource,
+    restoredFrom: number | null,
+    actorRef: string = workflow.ownerRef,
+  ): Promise<WorkflowVersion | null> {
+    if (versions === null) return null;
+    const checksum = checksumOf(workflow);
+    try {
+      const latest = await versions.latest(workflow.ownerRef, workflow.id);
+      if (latest !== null && latest.checksum === checksum && source === 'save') return null;
+      const version: WorkflowVersion = {
+        id: newId('wfv'),
+        workflowId: workflow.id,
+        ownerRef: workflow.ownerRef,
+        projectId: workflow.projectId,
+        version: (latest?.version ?? 0) + 1,
+        revision: workflow.revision,
+        name: workflow.name,
+        description: workflow.description,
+        definition: workflow.definition,
+        checksum,
+        source,
+        restoredFrom,
+        createdBy: actorRef,
+        createdAt: nowIso(),
+      };
+      return await versions.record(version);
+    } catch (error) {
+      // The save stands. Record why the history is missing this point.
+      try {
+        await store.appendEvent(
+          event(workflow.id, null, 'workflow.refused', actorRef, {
+            stage: 'version.record',
+            reason: redactedMessage(error),
+          }),
+        );
+      } catch {
+        // Nothing further can be done here, and the next read reconciles.
+      }
+      return null;
+    }
+  }
+
+  /**
+   * Make sure the newest snapshot describes the workflow as it is now.
+   *
+   * This is the recovery path for an interrupted or failed version write: the
+   * current definition is recorded as a `recovered` version, so history never has
+   * a hole where a save used to be. Returns whether anything was recorded.
+   */
+  async function reconcileVersions(workflow: Workflow, owner: string): Promise<boolean> {
+    if (versions === null) return false;
+    const latest = await versions.latest(owner, workflow.id);
+    if (latest !== null && latest.checksum === checksumOf(workflow)) return false;
+    const recorded = await recordVersion(workflow, 'recovered', null, owner);
+    return recorded !== null;
+  }
+
+  async function listVersions(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+  }): Promise<{ readonly versions: readonly WorkflowVersion[]; readonly recovered: boolean }> {
+    const owner = await actor(input.callerProof);
+    const workflow = await ownedWorkflow(owner, input.workflowId);
+    if (versions === null) {
+      throw new WorkflowError(
+        'WORKFLOW_VERSION_UNAVAILABLE',
+        'Version history is not configured in this deployment.',
+      );
+    }
+    const recovered = await reconcileVersions(workflow, owner);
+    const list = await versions.list(owner, workflow.id);
+    return {
+      // Newest first, and never more than the cap.
+      versions: list
+        .slice()
+        .sort((left, right) => right.version - left.version)
+        .slice(0, VERSION_LIMITS.maxVersions),
+      recovered,
+    };
+  }
+
+  async function getVersion(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+    readonly version: number;
+  }): Promise<WorkflowVersion> {
+    const owner = await actor(input.callerProof);
+    const workflow = await ownedWorkflow(owner, input.workflowId);
+    if (versions === null) {
+      throw new WorkflowError(
+        'WORKFLOW_VERSION_UNAVAILABLE',
+        'Version history is not configured in this deployment.',
+      );
+    }
+    await reconcileVersions(workflow, owner);
+    const found = await versions.get(owner, workflow.id, input.version);
+    if (found === null) {
+      throw new WorkflowError('WORKFLOW_VERSION_UNKNOWN', 'This workflow has no such version.', {
+        version: input.version,
+      });
+    }
+    return found;
+  }
+
+  async function compareVersions(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+    readonly from: number;
+    readonly to: number | 'current';
+  }): Promise<VersionDiff> {
+    const owner = await actor(input.callerProof);
+    const workflow = await ownedWorkflow(owner, input.workflowId);
+    if (versions === null) {
+      throw new WorkflowError(
+        'WORKFLOW_VERSION_UNAVAILABLE',
+        'Version history is not configured in this deployment.',
+      );
+    }
+    const from = await versions.get(owner, workflow.id, input.from);
+    if (from === null) {
+      throw new WorkflowError('WORKFLOW_VERSION_UNKNOWN', 'This workflow has no such version.', {
+        version: input.from,
+      });
+    }
+    const to: { version: number; snapshot: VersionSnapshot } =
+      input.to === 'current'
+        ? { version: from.version, snapshot: snapshotOf(workflow) }
+        : await (async () => {
+            const found = await versions.get(owner, workflow.id, input.to as number);
+            if (found === null) {
+              throw new WorkflowError(
+                'WORKFLOW_VERSION_UNKNOWN',
+                'This workflow has no such version.',
+                { version: input.to },
+              );
+            }
+            return { version: found.version, snapshot: snapshotOf(found) };
+          })();
+    return compareSnapshots({ version: from.version, snapshot: snapshotOf(from) }, to);
+  }
+
+  /**
+   * Go back to a version without destroying anything.
+   *
+   * The old definition is written forward as a *new* revision through the same
+   * compare-and-set every other edit uses, so a stale canvas is refused and the
+   * version you came from stays readable. The new snapshot is tagged `restore`
+   * with the version it came from.
+   */
+  async function restoreVersion(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+    readonly version: number;
+    readonly expectedRevision: number;
+  }): Promise<{ readonly workflow: WorkflowView; readonly version: WorkflowVersion }> {
+    const owner = await actor(input.callerProof);
+    const workflow = await ownedWorkflow(owner, input.workflowId);
+    if (versions === null) {
+      throw new WorkflowError(
+        'WORKFLOW_VERSION_UNAVAILABLE',
+        'Version history is not configured in this deployment.',
+      );
+    }
+    if (workflow.status === 'archived') {
+      throw new WorkflowError(
+        'WORKFLOW_TRANSITION_REFUSED',
+        'An archived workflow cannot be restored to an earlier version.',
+      );
+    }
+    const target = await versions.get(owner, workflow.id, input.version);
+    if (target === null) {
+      throw new WorkflowError('WORKFLOW_VERSION_UNKNOWN', 'This workflow has no such version.', {
+        version: input.version,
+      });
+    }
+    if (target.checksum === checksumOf(workflow)) {
+      throw new WorkflowError(
+        'WORKFLOW_VERSION_UNCHANGED',
+        'The workflow already matches that version, so there is nothing to restore.',
+        { version: input.version },
+      );
+    }
+    const updated = await updateWorkflow(
+      {
+        callerProof: input.callerProof,
+        workflowId: input.workflowId,
+        expectedRevision: input.expectedRevision,
+        name: target.name,
+        description: target.description,
+        definition: target.definition,
+      },
+      { source: 'restore', restoredFrom: target.version },
+    );
+    const recorded = await versions.latest(owner, workflow.id);
+    if (recorded === null) {
+      throw new WorkflowError(
+        'WORKFLOW_VERSION_UNAVAILABLE',
+        'The workflow was restored, but its snapshot could not be read back.',
+      );
+    }
+    return { workflow: updated, version: recorded };
+  }
+
   return {
     registry: actions,
     capabilities,
@@ -1177,6 +1440,10 @@ export function createWorkflowManager(options: WorkflowManagerOptions): Workflow
     listRuns,
     cancelRun,
     retryRun,
+    listVersions,
+    getVersion,
+    compareVersions,
+    restoreVersion,
     history,
   };
 }

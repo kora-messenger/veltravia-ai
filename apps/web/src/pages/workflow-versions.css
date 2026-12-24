@@ -1,0 +1,123 @@
+/* Version history (Step 74). Tokens only, so it follows the design system. */
+.v-versions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--v-line, #e9e6e0);
+  border-radius: 10px;
+  background: var(--v-surface, #ffffff);
+}
+
+.v-versions__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.v-versions__head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--v-ink, #0f0e0e);
+}
+
+.v-versions__note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--v-muted, #f1eeea);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--v-secondary, #5d5d5d);
+}
+
+.v-versions__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v-versions__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--v-line, #e9e6e0);
+  border-radius: 8px;
+}
+
+.v-versions__label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.v-versions__actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.v-versions__compare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.v-versions__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--v-secondary, #5d5d5d);
+}
+
+.v-versions__field select {
+  min-height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--v-line, #e9e6e0);
+  border-radius: 8px;
+  background: var(--v-surface, #ffffff);
+  color: var(--v-ink, #0f0e0e);
+  font: inherit;
+}
+
+.v-versions__diff {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--v-muted, #f1eeea);
+  font-size: 13px;
+}
+
+.v-versions__diff p,
+.v-versions__diff ul {
+  margin: 0;
+}
+
+.v-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--v-danger, #b3261e);
+}
+
+@media (max-width: 700px) {
+  .v-versions__row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .v-versions__actions {
+    justify-content: flex-end;
+  }
+}

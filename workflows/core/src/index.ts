@@ -15,3 +15,4 @@ export * from './builder.js';
 export * from './definition.js';
 export * from './manager.js';
 export * from './testing.js';
+export * from './versions.js';

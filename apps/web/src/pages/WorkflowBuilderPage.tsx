@@ -37,6 +37,7 @@ import {
 import { getWorkflowCapabilities } from '../api/workflows';
 import { Button } from '../components/ui/Button';
 import { Spinner } from '../components/ui/Spinner';
+import { WorkflowVersionsPanel } from './WorkflowVersionsPanel';
 import './workflow-builder.css';
 
 const NODE_WIDTH = 220;
@@ -725,6 +726,16 @@ export function WorkflowBuilderPage({
             </div>
           </div>
         </div>
+
+        {workflowId === null ? null : (
+          <WorkflowVersionsPanel
+            workflowId={workflowId}
+            revision={workflow?.revision ?? 1}
+            writesEnabled={identityAvailable === true}
+            {...(fetchImpl === undefined ? {} : { fetchImpl })}
+            onRestored={() => void load()}
+          />
+        )}
 
         <div className="v-card v-wfb__inspector">
           <h2>Step settings</h2>

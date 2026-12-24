@@ -51,6 +51,9 @@ const STATUS: Record<WorkflowErrorCode, number> = {
   WORKFLOW_RUN_INTERRUPTED: 409,
   WORKFLOW_IDEMPOTENCY_CONFLICT: 409,
   WORKFLOW_TASK_DISPATCH_UNAVAILABLE: 503,
+  WORKFLOW_VERSION_UNKNOWN: 404,
+  WORKFLOW_VERSION_UNAVAILABLE: 409,
+  WORKFLOW_VERSION_UNCHANGED: 409,
   WORKFLOW_METERING_UNAVAILABLE: 503,
   WORKFLOW_CREDITS_EXHAUSTED: 402,
   WORKFLOW_STEP_TIMEOUT: 504,
@@ -88,6 +91,27 @@ function integer(source: Record<string, unknown>, key: string): number {
 }
 
 /** Every body that needs an expected revision says so, in one place. */
+function tooMany(reply: FastifyReply, wait: number): FastifyReply {
+  return reply
+    .status(429)
+    .header('retry-after', String(wait))
+    .send({
+      error: {
+        code: 'WORKFLOW_RATE_LIMITED',
+        message: `Too many requests. Try again in ${wait} seconds.`,
+      },
+    });
+}
+
+/** A version number from a path segment, refused rather than coerced. */
+function versionNumber(raw: string): number {
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1) {
+    throw new WorkflowError('WORKFLOW_INVALID_REQUEST', 'A version number is a whole number.');
+  }
+  return value;
+}
+
 function requiredRevision(payload: Record<string, unknown>): number {
   const revision = integer(payload, 'expectedRevision');
   if (!Number.isInteger(revision) || revision < 1) {
@@ -187,6 +211,8 @@ export function registerWorkflowRoutes(
   const createLimiter = createRateLimiter({ max: 20, windowMs: 60_000 });
   const validateLimiter = createRateLimiter({ max: 60, windowMs: 60_000 });
   const runLimiter = createRateLimiter({ max: 30, windowMs: 60_000 });
+  const readLimiter = createRateLimiter({ max: 60, windowMs: 60_000 });
+  const writeLimiter = createRateLimiter({ max: 20, windowMs: 60_000 });
 
   app.get('/api/workflows/capabilities', async (_request, reply) => {
     return reply.send({ capabilities: await manager.capabilities() });
@@ -356,6 +382,91 @@ export function registerWorkflowRoutes(
             : { input: payload['input'] as Record<string, string | number | boolean> }),
         });
         return reply.status(202).send({ run });
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  /**
+   * Version history (Step 74).
+   *
+   * Every route here goes through the manager, which resolves the caller through
+   * the identity port first, so this deployment answers 409
+   * WORKFLOW_IDENTITY_UNAVAILABLE exactly like the rest of the workflow surface.
+   * Nothing is served from a header.
+   */
+  app.get<{ Params: { workflowId: string } }>(
+    '/api/workflows/:workflowId/versions',
+    async (request, reply) => {
+      const wait = readLimiter.take('workflow:versions');
+      if (wait > 0) return tooMany(reply, wait);
+      try {
+        return reply.send(
+          await manager.listVersions({
+            callerProof: proof(request),
+            workflowId: request.params.workflowId,
+          }),
+        );
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.get<{ Params: { workflowId: string; version: string } }>(
+    '/api/workflows/:workflowId/versions/:version',
+    async (request, reply) => {
+      try {
+        return reply.send({
+          version: await manager.getVersion({
+            callerProof: proof(request),
+            workflowId: request.params.workflowId,
+            version: versionNumber(request.params.version),
+          }),
+        });
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.get<{ Params: { workflowId: string; version: string } }>(
+    '/api/workflows/:workflowId/versions/:version/compare',
+    async (request, reply) => {
+      const payload = query(request);
+      try {
+        return reply.send({
+          diff: await manager.compareVersions({
+            callerProof: proof(request),
+            workflowId: request.params.workflowId,
+            from: versionNumber(request.params.version),
+            to:
+              payload['to'] === undefined || payload['to'] === 'current'
+                ? 'current'
+                : versionNumber(String(payload['to'])),
+          }),
+        });
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.post<{ Params: { workflowId: string; version: string } }>(
+    '/api/workflows/:workflowId/versions/:version/restore',
+    async (request, reply) => {
+      const wait = writeLimiter.take('workflow:restore');
+      if (wait > 0) return tooMany(reply, wait);
+      const payload = body(request);
+      try {
+        const result = await manager.restoreVersion({
+          callerProof: proof(request),
+          workflowId: request.params.workflowId,
+          version: versionNumber(request.params.version),
+          expectedRevision: requiredRevision(payload),
+        });
+        return reply.send(result);
       } catch (error) {
         return failure(reply, error);
       }
