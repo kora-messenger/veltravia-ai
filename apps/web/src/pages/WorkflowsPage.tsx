@@ -188,6 +188,10 @@ export function WorkflowsPage({ projectId = null, fetchImpl }: WorkflowsPageProp
           <p className="v-muted">
             Saved workflows that run steps on an application, with a record of every run.
           </p>
+          {/* Background jobs live at their own route; the locked navigation stays as it is. */}
+          <p className="v-muted">
+            <a href="#/jobs">Background jobs</a> · work that keeps going without an open chat.
+          </p>
         </header>
         <div className="v-card" role="note">
           <h2>Automation is closed in this deployment</h2>

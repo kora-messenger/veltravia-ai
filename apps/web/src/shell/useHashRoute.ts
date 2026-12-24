@@ -81,6 +81,7 @@ export type RouteId =
   | 'workflows'
   | 'workflow-builder'
   | 'schedules'
+  | 'background-jobs'
   | 'api-docs'
   | 'integrations'
   | 'files'
@@ -159,6 +160,9 @@ function routeForHash(hash: string): RouteState {
   }
   if (hash === '#/schedules') {
     return { id: 'schedules', title: 'Scheduled tasks', projectId: null };
+  }
+  if (hash === '#/jobs') {
+    return { id: 'background-jobs', title: 'Background jobs', projectId: null };
   }
   const newWorkflow = WORKFLOW_NEW_PATTERN.exec(hash);
   if (newWorkflow !== null) {

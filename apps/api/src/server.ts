@@ -172,6 +172,9 @@ import { registerAccessRequestRoutes } from './routes/access-requests.js';
 import { createEmbedService } from './embed-service.js';
 import { registerEmbedRoutes } from './routes/embeds.js';
 import { createWorkflowService } from './workflow-service.js';
+import { createBackgroundJobService } from './background-job-service.js';
+import { registerBackgroundJobRoutes } from './routes/background-jobs.js';
+import { createBackgroundJobWorker } from './background-job-worker.js';
 import { registerWorkflowRoutes } from './routes/workflows.js';
 import { createSchedulerWorker } from './scheduler-worker.js';
 import { createSharingService } from './sharing-service.js';
@@ -1204,6 +1207,48 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       ? { operatorToken: env.VELTRAVIA_WALLET_ADMIN_TOKEN.trim() }
       : {}),
   });
+
+  /*
+   * Step 77: background agent jobs. Same posture as the rest of the product - the
+   * service is fully wired into the real task graph, and owner calls fail closed
+   * because this deployment cannot prove who is calling.
+   */
+  const backgroundJobs = createBackgroundJobService({
+    projects: projectEngine,
+    tasks: taskService.manager,
+    ...(persistence?.stores?.backgroundJobs === undefined
+      ? {}
+      : { store: persistence.stores.backgroundJobs }),
+  });
+  registerBackgroundJobRoutes(app, {
+    jobs: backgroundJobs,
+    ...(env.VELTRAVIA_WALLET_ADMIN_TOKEN?.trim()
+      ? { operatorToken: env.VELTRAVIA_WALLET_ADMIN_TOKEN.trim() }
+      : {}),
+  });
+
+  /*
+   * Step 77: the background job worker. Same rule as the scheduler below - it runs
+   * only when a durable store is present and an interval is configured, because a
+   * worker with no queue would be a timer pretending to be a promise.
+   */
+  const jobWorkerIntervalMs = Number(env.VELTRAVIA_BACKGROUND_WORKER_INTERVAL_MS ?? '0');
+  if (
+    Number.isFinite(jobWorkerIntervalMs) &&
+    jobWorkerIntervalMs >= 1_000 &&
+    persistence !== null
+  ) {
+    const jobWorker = createBackgroundJobWorker({
+      manager: backgroundJobs.manager,
+      workerId: `api-${process.pid}`,
+      intervalMs: jobWorkerIntervalMs,
+      log: (message, detail) => app.log.info({ ...detail }, message),
+    });
+    jobWorker.start();
+    app.addHook('onClose', async () => {
+      jobWorker.stop();
+    });
+  }
 
   /*
    * Step 76: the scheduler. It runs only when a persistence layer is present and

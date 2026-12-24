@@ -2,7 +2,7 @@
 
 Veltravia AI is an advanced AI software-development platform. Its long-term goal is a system that can build web and mobile applications, backend systems and APIs, generate and modify code, test and debug projects, connect to multiple AI providers and external services, maintain project memory, and improve itself through a controlled, reviewed self-development process.
 
-**Current development stage: Step 76 complete. Scheduled tasks and cron jobs, on top of Step 75's event-based automation, Step 74's workflow versions and recovery, Step 73's visual builder, Step 72's automation engine, Step 71 secure app embedding, Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
+**Current development stage: Step 77 complete. Background agent execution, on top of Step 76's scheduled tasks and cron jobs, Step 75's event-based automation, Step 74's workflow versions and recovery, Step 73's visual builder, Step 72's automation engine, Step 71 secure app embedding, Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
 
 Steps 37 to 41, in short (the paragraph below stops at Step 36 and is kept as written):
 
@@ -1221,6 +1221,46 @@ fire.
   a token, so a browser cannot fire an event.
 - The builder's Event automation panel shows the catalogue, and says plainly why
   subscriptions and delivery history are closed instead of showing an empty list.
+
+## Product Step 77 - Background agent execution
+
+Work that keeps going without an open chat, on a durable queue rather than a timer.
+
+- `background-jobs/core/src/jobs.ts` holds the lifecycle as a table, so every write goes
+  through the same rules: `queued → planning → assigned → running → awaiting_review →
+completed`, with `blocked` for work waiting on an approval and `queued` reachable from
+  live states so a retry returns work to the queue instead of inventing a status.
+- `claim` is one `for update skip locked` statement, so several workers are given
+  different jobs or nothing. A lease lasts two minutes and every worker write is checked
+  against the claim token, so a replaced worker's late "completed" fails with
+  `BACKGROUND_JOB_LEASE_LOST` instead of overwriting the record.
+- Each pass fails what is out of attempts, returns abandoned work to the queue with a
+  doubling backoff, then claims what is due. Both recovery statements are driven by the
+  lease rather than by who is asking, so running them twice is harmless and a restart
+  needs nothing beyond the next pass.
+- Cancellation is immediate for queued or blocked work and cooperative for running work:
+  the request is recorded, the worker's next write is refused, and the record is
+  finalised once the lease is gone. Nothing is deleted and nothing unfinished is marked
+  done.
+- Approvals go through the existing framework and are re-read before they are acted on;
+  an approval from another job, or one that is still pending, cannot resume work.
+- Credits are held before chargeable work under `bgjob:<jobId>:attempt:<n>`, settled on
+  completion and released on failure or cancellation, so a retry cannot charge twice. A
+  job that cannot pay does not start.
+- Migration `033-background-jobs`: `background_jobs` with a bounded `max_attempts` and
+  partial indexes for the queue and the recovery scan, plus the append-only
+  `background_job_events`, which has no foreign key so the audit outlives the job.
+- `#/jobs` shows every job with its stage, attempts, credits, result and history, and
+  never invents a percentage: a job that declared no stages says so. The locked
+  single-menu navigation is unchanged; the page is linked from Automations.
+- With identity still unavailable, every owner route answers
+  `409 WORKFLOW_IDENTITY_UNAVAILABLE`, the worker only starts when
+  `VELTRAVIA_BACKGROUND_WORKER_INTERVAL_MS` is set, and its own route needs the operator
+  token. Nothing pretends a job exists or is running.
+
+See [docs/background-execution.md](docs/background-execution.md) for the lifecycle table,
+the lease and recovery behaviour, cancellation semantics, approvals, credit handling, the
+endpoint table and the known limitations.
 
 ## Product Step 76 - Scheduled tasks and cron jobs
 

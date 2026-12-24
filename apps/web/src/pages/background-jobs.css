@@ -1,0 +1,193 @@
+/* Background jobs (Step 77). Tokens only, so it follows the design system. */
+.v-bgjobs {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.v-bgjobs__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.v-bgjobs__head h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+
+.v-bgjobs__state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.v-bgjobs__form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+.v-bgjobs__form h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.v-bgjobs__form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.v-bgjobs__form input,
+.v-bgjobs__form textarea {
+  font: inherit;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--v-line, #ded9d3);
+  background: var(--v-surface, #fff);
+}
+
+.v-bgjobs__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v-bgjobs__item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+.v-bgjobs__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.v-bgjobs__title h2 {
+  margin: 0 0 2px;
+  font-size: 15px;
+}
+
+.v-bgjobs__title p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.v-bgjobs__status {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--v-line, #ded9d3);
+  white-space: nowrap;
+}
+
+.v-bgjobs__status--running,
+.v-bgjobs__status--planning,
+.v-bgjobs__status--assigned {
+  border-color: var(--v-accent, #4a5d4e);
+}
+
+.v-bgjobs__status--completed {
+  border-color: var(--v-ok, #2f7d4f);
+}
+
+.v-bgjobs__status--failed,
+.v-bgjobs__status--blocked,
+.v-bgjobs__status--cancelled {
+  border-color: var(--v-danger, #a6342b);
+}
+
+.v-bgjobs__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px 14px;
+  margin: 0;
+}
+
+.v-bgjobs__facts dt {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+
+.v-bgjobs__facts dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+
+.v-bgjobs__blocked,
+.v-bgjobs__error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--v-danger, #a6342b);
+}
+
+.v-bgjobs__result {
+  border-top: 1px solid var(--v-line, #ded9d3);
+  padding-top: 8px;
+  font-size: 13px;
+}
+
+.v-bgjobs__result h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+
+.v-bgjobs__result ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.v-bgjobs__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.v-bgjobs__history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.v-bgjobs__history li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .v-bgjobs {
+    padding: 12px;
+  }
+
+  .v-bgjobs__row {
+    flex-direction: column;
+  }
+}

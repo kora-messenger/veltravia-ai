@@ -39,7 +39,8 @@
     "@veltravia/version-core": "*",
     "@veltravia/wallet-core": "*",
     "@veltravia/worker-core": "*",
-    "pg": "^8.13.1"
+    "pg": "^8.13.1",
+    "@veltravia/background-jobs-core": "*"
   },
   "devDependencies": {
     "@types/pg": "^8.11.10"
