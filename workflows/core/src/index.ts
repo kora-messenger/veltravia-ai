@@ -17,3 +17,4 @@ export * from './manager.js';
 export * from './testing.js';
 export * from './versions.js';
 export * from './events.js';
+export * from './schedules.js';
