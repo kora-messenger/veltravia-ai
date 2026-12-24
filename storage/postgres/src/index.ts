@@ -34,6 +34,7 @@ import { PostgresWorkflowTriggerStore } from './repositories/workflow-triggers.j
 import { PostgresWorkflowScheduleStore } from './repositories/workflow-schedules.js';
 import { PostgresBackgroundJobStore } from './repositories/background-jobs.js';
 import { PostgresMemoryStore } from './repositories/assistant-memory.js';
+import { PostgresOrchestrationStore } from './repositories/multi-agent.js';
 import { PostgresWorkflowVersionStore } from './repositories/workflow-versions.js';
 import { PostgresAccessRequestStore } from './repositories/access-requests.js';
 import {
@@ -222,6 +223,7 @@ export interface PostgresStores {
   readonly workflowSchedules: PostgresWorkflowScheduleStore;
   readonly backgroundJobs: PostgresBackgroundJobStore;
   readonly assistantMemory: PostgresMemoryStore;
+  readonly orchestrations: PostgresOrchestrationStore;
 }
 
 export function createPostgresStores(database: Database): PostgresStores {
@@ -276,6 +278,7 @@ export function createPostgresStores(database: Database): PostgresStores {
     workflowSchedules: new PostgresWorkflowScheduleStore(database),
     backgroundJobs: new PostgresBackgroundJobStore(database),
     assistantMemory: new PostgresMemoryStore(database),
+    orchestrations: new PostgresOrchestrationStore(database),
   };
 }
 

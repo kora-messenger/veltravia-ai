@@ -2,7 +2,7 @@
 
 Veltravia AI is an advanced AI software-development platform. Its long-term goal is a system that can build web and mobile applications, backend systems and APIs, generate and modify code, test and debug projects, connect to multiple AI providers and external services, maintain project memory, and improve itself through a controlled, reviewed self-development process.
 
-**Current development stage: Step 78 complete. Persistent AI memory, on top of Step 77's background agent execution, Step 76's scheduled tasks and cron jobs, Step 75's event-based automation, Step 74's workflow versions and recovery, Step 73's visual builder, Step 72's automation engine, Step 71 secure app embedding, Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
+**Current development stage: Step 79 complete. Multi-agent orchestration with a Python AI engine, on top of Step 78's persistent AI memory, Step 77's background agent execution, Step 76's scheduled tasks and cron jobs, Step 75's event-based automation, Step 74's workflow versions and recovery, Step 73's visual builder, Step 72's automation engine, Step 71 secure app embedding, Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
 
 Steps 37 to 41, in short (the paragraph below stops at Step 36 and is kept as written):
 
@@ -1221,6 +1221,44 @@ fire.
   a token, so a browser cannot fire an event.
 - The builder's Event automation panel shows the catalogue, and says plainly why
   subscriptions and delivery history are closed instead of showing an empty list.
+
+## Product Step 79 - Multi-Agent & Sub-Agent System
+
+One primary agent plans, delegates to specialized agents, coordinates their execution,
+verifies what comes back and synthesises the result. TypeScript keeps identity, ownership,
+authorization, approvals, billing and persistence; a new Python engine owns reasoning.
+
+- `engine/` (`veltravia-engine`, Python 3.11, pydantic + FastAPI): the primary agent
+  (decompose by intent template, select an agent per task, dispatch in dependency order with
+  bounded concurrency, retries, timeouts and a token/credit budget), an open registry of eight
+  specialists plus the primary agent, capability-aware model providers (`offline` and
+  `openai_compatible`, no hardcoded keys), structural verification with contradiction
+  detection, and synthesis that separates verified results from unverified findings and
+  failures. `ruff` and `mypy --strict` clean, 38 pytest tests.
+- `agents/core` (`@veltravia/multi-agent-core`): the delegation graph (cycles, depth, agent
+  count, ready and blocked tasks), orchestration limits with bounds refused rather than
+  clamped, capability-based tool authorization (`agent ⊆ caller ⊆ catalogue`) with
+  approval-required tools and an execution-time re-check, the v1 contract validated in both
+  directions, the bridge to the engine with fail-closed failure modes, and truthful status
+  reporting that never calls a failed task finished. 44 tests.
+- Migration `035`: `agent_orchestrations`, `agent_orchestration_tasks` and append-only
+  `agent_orchestration_events`, with a unique `(owner_ref, idempotency_key)` so a retried
+  submission resumes the first run instead of paying for a second.
+- Credits: a hold before the engine call, settled to the measured usage, released when the run
+  did not happen, through the existing wallet rather than a second ledger.
+- `/api/orchestrations` routes, `/v1/orchestrate` on the engine with a shared token, and
+  `#/orchestrations` in the web app showing real statuses, per-task verification and the
+  reason a run is incomplete.
+- `apps/api/src/engine-boundary.test.ts` starts the real engine with uvicorn and calls it over
+  HTTP, so a contract drift is a failing test rather than a production surprise.
+- With identity still unavailable, every owner route answers
+  `409 AGENT_IDENTITY_UNAVAILABLE`; the engine is not deployed for the live site and no agent
+  is dispatched there.
+
+See [docs/multi-agent-orchestration.md](docs/multi-agent-orchestration.md) for the hybrid
+architecture, the contracts, the registry, the limits, the security and approval rules, the
+provider abstraction, credit accounting, persistence, the endpoint table and the known
+limitations.
 
 ## Product Step 78 - Persistent AI memory
 

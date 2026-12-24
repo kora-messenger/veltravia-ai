@@ -175,6 +175,8 @@ import { createWorkflowService } from './workflow-service.js';
 import { createBackgroundJobService } from './background-job-service.js';
 import { createAssistantMemoryService } from './assistant-memory-service.js';
 import { registerAssistantMemoryRoutes } from './routes/assistant-memory.js';
+import { createMultiAgentService } from './multi-agent-service.js';
+import { registerOrchestrationRoutes } from './routes/orchestrations.js';
 import { registerBackgroundJobRoutes } from './routes/background-jobs.js';
 import { createBackgroundJobWorker } from './background-job-worker.js';
 import { registerWorkflowRoutes } from './routes/workflows.js';
@@ -1245,6 +1247,18 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       ? { operatorToken: env.VELTRAVIA_WALLET_ADMIN_TOKEN.trim() }
       : {}),
   });
+
+  /*
+   * Step 79: multi-agent orchestration. The service owns the record, the delegation limits,
+   * the tool authorization and the bridge to the Python engine; the engine owns reasoning.
+   * Owner routes fail closed for the same reason as every step since 67.
+   */
+  const multiAgent = createMultiAgentService({
+    ...(persistence?.stores?.orchestrations === undefined
+      ? {}
+      : { store: persistence.stores.orchestrations }),
+  });
+  registerOrchestrationRoutes(app, { agents: multiAgent });
 
   /*
    * Step 77: the background job worker. Same rule as the scheduler below - it runs

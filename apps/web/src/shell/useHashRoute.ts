@@ -83,6 +83,7 @@ export type RouteId =
   | 'schedules'
   | 'background-jobs'
   | 'memory'
+  | 'orchestrations'
   | 'api-docs'
   | 'integrations'
   | 'files'
@@ -167,6 +168,9 @@ function routeForHash(hash: string): RouteState {
   }
   if (hash === '#/memory') {
     return { id: 'memory', title: 'Memory', projectId: null };
+  }
+  if (hash === '#/orchestrations') {
+    return { id: 'orchestrations', title: 'Agent orchestration', projectId: null };
   }
   const newWorkflow = WORKFLOW_NEW_PATTERN.exec(hash);
   if (newWorkflow !== null) {

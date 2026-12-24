@@ -1,0 +1,133 @@
+/* Multi-agent screen (Step 79). Tokens only. */
+.v-orch {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.v-orch__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.v-orch__head h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+
+.v-orch__state {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px 16px;
+}
+
+.v-orch__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px 14px;
+  margin: 0;
+}
+
+.v-orch__facts dt {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+
+.v-orch__facts dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+
+.v-orch__list,
+.v-orch__tasks,
+.v-orch__events {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v-orch__item,
+.v-orch__detail {
+  padding: 14px;
+}
+
+.v-orch__detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.v-orch__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.v-orch__row h2 {
+  margin: 0 0 2px;
+  font-size: 15px;
+}
+
+.v-orch__row p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.v-orch__badge {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--v-line, #ded9d3);
+  white-space: nowrap;
+}
+
+.v-orch__badge--completed {
+  border-color: var(--v-ok, #2f7d4f);
+}
+
+.v-orch__badge--failed,
+.v-orch__badge--engine_unavailable {
+  border-color: var(--v-danger, #a4423a);
+}
+
+.v-orch__badge--partially_completed,
+.v-orch__badge--budget_exhausted {
+  border-color: var(--v-accent, #4a5d4e);
+}
+
+.v-orch__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.v-orch__tasks li {
+  border-top: 1px solid var(--v-line, #ded9d3);
+  padding-top: 10px;
+}
+
+.v-orch__events {
+  font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  .v-orch {
+    padding: 12px;
+  }
+
+  .v-orch__row {
+    flex-direction: column;
+  }
+}
