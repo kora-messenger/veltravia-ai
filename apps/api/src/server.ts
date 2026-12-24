@@ -1190,6 +1190,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     ...(persistence?.stores?.workflowVersions === undefined
       ? {}
       : { versions: persistence.stores.workflowVersions }),
+    ...(persistence?.stores?.workflowTriggers === undefined
+      ? {}
+      : { triggers: persistence.stores.workflowTriggers }),
   });
   registerWorkflowRoutes(app, { workflows });
 

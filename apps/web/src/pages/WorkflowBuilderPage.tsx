@@ -37,6 +37,7 @@ import {
 import { getWorkflowCapabilities } from '../api/workflows';
 import { Button } from '../components/ui/Button';
 import { Spinner } from '../components/ui/Spinner';
+import { WorkflowEventsPanel } from './WorkflowEventsPanel';
 import { WorkflowVersionsPanel } from './WorkflowVersionsPanel';
 import './workflow-builder.css';
 
@@ -483,7 +484,11 @@ export function WorkflowBuilderPage({
       )}
 
       {notice === null ? null : (
-        <div className="v-card" role={notice.kind === 'error' ? 'alert' : 'status'}>
+        <div
+          className="v-card"
+          role={notice.kind === 'error' ? 'alert' : 'status'}
+          data-testid="save-notice"
+        >
           <p>{notice.message}</p>
         </div>
       )}
@@ -726,6 +731,14 @@ export function WorkflowBuilderPage({
             </div>
           </div>
         </div>
+
+        {workflowId === null ? null : (
+          <WorkflowEventsPanel
+            workflowId={workflowId}
+            writesEnabled={identityAvailable === true}
+            {...(fetchImpl === undefined ? {} : { fetchImpl })}
+          />
+        )}
 
         {workflowId === null ? null : (
           <WorkflowVersionsPanel

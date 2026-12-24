@@ -1,0 +1,80 @@
+/* Event automation (Step 75). Tokens only, so it follows the design system. */
+.v-events {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.v-events__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.v-events__state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.v-events__types,
+.v-events__triggers,
+.v-events__deliveries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.v-events__types li,
+.v-events__triggers li,
+.v-events__deliveries li {
+  border: 1px solid var(--v-line, #ded9d3);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.v-events__typerow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.v-events__live,
+.v-events__planned {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.v-events__live {
+  background: var(--v-accent-soft, #e6efe6);
+  color: var(--v-ink, #2b2b2b);
+}
+.v-events__planned {
+  background: var(--v-panel, #f8f6f4);
+  color: var(--v-ink-muted, #6b6660);
+}
+.v-events__status {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.v-events__status--started {
+  color: var(--v-ok, #2f6b3a);
+}
+.v-events__status--skipped {
+  color: var(--v-ink-muted, #6b6660);
+}
+.v-events__status--rejected,
+.v-events__status--failed {
+  color: var(--v-danger, #8c2f2f);
+}
+@media (max-width: 640px) {
+  .v-events {
+    padding: 12px;
+  }
+  .v-events__typerow {
+    align-items: flex-start;
+  }
+}

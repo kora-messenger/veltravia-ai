@@ -471,3 +471,134 @@ export async function restoreWorkflowVersion(
   }
   return workflow as unknown as WorkflowRecord;
 }
+
+/* ------------------------------------------------ event triggers (Step 75) */
+
+export interface WorkflowEventField {
+  readonly name: string;
+  readonly type: 'string' | 'number' | 'boolean';
+  readonly required: boolean;
+  readonly description: string;
+}
+
+export interface WorkflowEventType {
+  readonly type: string;
+  readonly title: string;
+  readonly description: string;
+  readonly emitted: boolean;
+  readonly fields: readonly WorkflowEventField[];
+}
+
+export interface TriggerConditionRecord {
+  readonly field: string;
+  readonly operator: string;
+  readonly value: string | null;
+}
+
+export interface TriggerMappingRecord {
+  readonly target: string;
+  readonly source: string;
+}
+
+export interface WorkflowTriggerRecord {
+  readonly id: string;
+  readonly workflowId: string;
+  readonly eventType: string;
+  readonly conditions: readonly TriggerConditionRecord[];
+  readonly mapping: readonly TriggerMappingRecord[];
+  readonly status: 'active' | 'paused';
+  readonly revision: number;
+  readonly updatedAt: string;
+}
+
+export interface EventDeliveryRecord {
+  readonly id: string;
+  readonly eventId: string;
+  readonly eventType: string;
+  readonly status: 'started' | 'skipped' | 'rejected' | 'failed';
+  readonly reason: string;
+  readonly detail: string;
+  readonly runId: string | null;
+  readonly attempts: number;
+  readonly recordedAt: string;
+  readonly payload: Readonly<Record<string, string>>;
+}
+
+export async function listWorkflowEvents(
+  options: { fetchImpl?: typeof fetch } = {},
+): Promise<readonly WorkflowEventType[]> {
+  const raw = await apiRequest<unknown>('/api/workflows/events', options);
+  const events = isRecord(raw) ? raw.events : null;
+  if (!Array.isArray(events)) {
+    throw new Error('The workflow API returned an event catalogue this build cannot read.');
+  }
+  return events as unknown as readonly WorkflowEventType[];
+}
+
+export async function listWorkflowTriggers(
+  workflowId: string,
+  options: { fetchImpl?: typeof fetch } = {},
+): Promise<readonly WorkflowTriggerRecord[]> {
+  const raw = await apiRequest<unknown>(
+    `/api/workflows/${encodeURIComponent(workflowId)}/triggers`,
+    options,
+  );
+  const triggers = isRecord(raw) ? raw.triggers : null;
+  return Array.isArray(triggers) ? (triggers as unknown as readonly WorkflowTriggerRecord[]) : [];
+}
+
+export async function listWorkflowDeliveries(
+  workflowId: string,
+  options: { fetchImpl?: typeof fetch } = {},
+): Promise<readonly EventDeliveryRecord[]> {
+  const raw = await apiRequest<unknown>(
+    `/api/workflows/${encodeURIComponent(workflowId)}/deliveries`,
+    options,
+  );
+  const deliveries = isRecord(raw) ? raw.deliveries : null;
+  return Array.isArray(deliveries) ? (deliveries as unknown as readonly EventDeliveryRecord[]) : [];
+}
+
+export async function createWorkflowTrigger(
+  workflowId: string,
+  trigger: {
+    eventType: string;
+    conditions: readonly TriggerConditionRecord[];
+    mapping: readonly TriggerMappingRecord[];
+  },
+  options: { fetchImpl?: typeof fetch } = {},
+): Promise<WorkflowTriggerRecord> {
+  const raw = await apiRequest<unknown>(
+    `/api/workflows/${encodeURIComponent(workflowId)}/triggers`,
+    { ...options, method: 'POST', body: { trigger } },
+  );
+  const saved = isRecord(raw) ? raw.trigger : null;
+  if (!isRecord(saved)) throw new Error('The trigger was not saved.');
+  return saved as unknown as WorkflowTriggerRecord;
+}
+
+export async function updateWorkflowTrigger(
+  workflowId: string,
+  triggerId: string,
+  change: { expectedRevision: number; status?: 'active' | 'paused' },
+  options: { fetchImpl?: typeof fetch } = {},
+): Promise<WorkflowTriggerRecord> {
+  const raw = await apiRequest<unknown>(
+    `/api/workflows/${encodeURIComponent(workflowId)}/triggers/${encodeURIComponent(triggerId)}`,
+    { ...options, method: 'PATCH', body: change },
+  );
+  const saved = isRecord(raw) ? raw.trigger : null;
+  if (!isRecord(saved)) throw new Error('The trigger was not updated.');
+  return saved as unknown as WorkflowTriggerRecord;
+}
+
+export async function removeWorkflowTrigger(
+  workflowId: string,
+  triggerId: string,
+  options: { fetchImpl?: typeof fetch } = {},
+): Promise<void> {
+  await apiRequest<unknown>(
+    `/api/workflows/${encodeURIComponent(workflowId)}/triggers/${encodeURIComponent(triggerId)}`,
+    { ...options, method: 'DELETE' },
+  );
+}

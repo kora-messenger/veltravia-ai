@@ -52,6 +52,11 @@ const STATUS: Record<WorkflowErrorCode, number> = {
   WORKFLOW_IDEMPOTENCY_CONFLICT: 409,
   WORKFLOW_TASK_DISPATCH_UNAVAILABLE: 503,
   WORKFLOW_VERSION_UNKNOWN: 404,
+  WORKFLOW_EVENT_UNKNOWN: 400,
+  WORKFLOW_EVENT_INVALID: 400,
+  WORKFLOW_EVENT_DUPLICATE: 409,
+  WORKFLOW_TRIGGER_NOT_FOUND: 404,
+  WORKFLOW_TRIGGER_DUPLICATE: 409,
   WORKFLOW_VERSION_UNAVAILABLE: 409,
   WORKFLOW_VERSION_UNCHANGED: 409,
   WORKFLOW_METERING_UNAVAILABLE: 503,
@@ -472,6 +477,185 @@ export function registerWorkflowRoutes(
       }
     },
   );
+
+  /* ------------------------------------------------- event triggers (Step 75) */
+
+  app.get('/api/workflows/events', async (_request, reply) => {
+    // The catalogue is a closed list of what this build can emit, with the fields
+    // each event carries. It reads nothing of an owner, like the action catalogue.
+    return reply.send({
+      events: options.workflows.manager.events.list().map((descriptor) => ({
+        type: descriptor.type,
+        title: descriptor.title,
+        description: descriptor.description,
+        emitted: descriptor.emitted,
+        fields: descriptor.fields,
+      })),
+    });
+  });
+
+  app.get<{ Params: { workflowId: string } }>(
+    '/api/workflows/:workflowId/triggers',
+    async (request, reply) => {
+      try {
+        return reply.send({
+          triggers: await manager.listTriggers({
+            callerProof: proof(request),
+            workflowId: request.params.workflowId,
+          }),
+        });
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.post<{ Params: { workflowId: string } }>(
+    '/api/workflows/:workflowId/triggers',
+    async (request, reply) => {
+      const wait = writeLimiter.take('workflow:trigger:create');
+      if (wait > 0) return tooMany(reply, wait);
+      try {
+        return reply.status(201).send({
+          trigger: await manager.createTrigger({
+            callerProof: proof(request),
+            workflowId: request.params.workflowId,
+            trigger: body(request)['trigger'] ?? body(request),
+          }),
+        });
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.patch<{ Params: { workflowId: string; triggerId: string } }>(
+    '/api/workflows/:workflowId/triggers/:triggerId',
+    async (request, reply) => {
+      const wait = writeLimiter.take('workflow:trigger:update');
+      if (wait > 0) return tooMany(reply, wait);
+      const payload = body(request);
+      try {
+        const status = payload['status'];
+        return reply.send({
+          trigger: await manager.updateTrigger({
+            callerProof: proof(request),
+            workflowId: request.params.workflowId,
+            triggerId: request.params.triggerId,
+            expectedRevision: requiredRevision(payload),
+            ...(payload['trigger'] === undefined ? {} : { trigger: payload['trigger'] }),
+            ...(status === 'active' || status === 'paused' ? { status } : {}),
+          }),
+        });
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.delete<{ Params: { workflowId: string; triggerId: string } }>(
+    '/api/workflows/:workflowId/triggers/:triggerId',
+    async (request, reply) => {
+      const wait = writeLimiter.take('workflow:trigger:remove');
+      if (wait > 0) return tooMany(reply, wait);
+      try {
+        return reply.send(
+          await manager.removeTrigger({
+            callerProof: proof(request),
+            workflowId: request.params.workflowId,
+            triggerId: request.params.triggerId,
+          }),
+        );
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.get<{ Params: { workflowId: string } }>(
+    '/api/workflows/:workflowId/deliveries',
+    async (request, reply) => {
+      try {
+        return reply.send({
+          deliveries: await manager.listDeliveries({
+            callerProof: proof(request),
+            workflowId: request.params.workflowId,
+          }),
+        });
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.post<{ Params: { workflowId: string; deliveryId: string } }>(
+    '/api/workflows/:workflowId/deliveries/:deliveryId/retry',
+    async (request, reply) => {
+      const wait = writeLimiter.take('workflow:delivery:retry');
+      if (wait > 0) return tooMany(reply, wait);
+      try {
+        return reply.send({
+          delivery: await manager.retryDelivery({
+            callerProof: proof(request),
+            workflowId: request.params.workflowId,
+            deliveryId: request.params.deliveryId,
+          }),
+        });
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  /**
+   * Internal ingestion. Not a product route: an event is produced inside the
+   * platform, so this takes an operator token rather than an owner, and it is off
+   * in a deployment without one. A browser can never call it.
+   */
+  app.post('/api/workflows/events/ingest', async (request, reply) => {
+    const expected = process.env['VELTRAVIA_OPERATOR_TOKEN'] ?? '';
+    if (expected === '') {
+      return reply.status(503).send({
+        error: {
+          code: 'WORKFLOW_EVENT_INGEST_CLOSED',
+          message: 'This deployment has no operator token, so internal event ingestion is closed.',
+        },
+      });
+    }
+    const authorization = request.headers.authorization ?? '';
+    const bearer = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+    const header = request.headers['x-veltravia-admin'];
+    const token =
+      bearer.length > 0
+        ? bearer
+        : typeof header === 'string'
+          ? header
+          : Array.isArray(header)
+            ? header[0]
+            : '';
+    if (token !== expected) {
+      return reply.status(403).send({
+        error: {
+          code: 'WORKFLOW_EVENT_INGEST_DENIED',
+          message: 'That operator token is not valid.',
+        },
+      });
+    }
+    const payload = body(request);
+    try {
+      return reply.send(
+        await manager.ingestEvent({
+          id: typeof payload['id'] === 'string' ? payload['id'] : '',
+          type: typeof payload['type'] === 'string' ? payload['type'] : '',
+          ownerRef: typeof payload['ownerRef'] === 'string' ? payload['ownerRef'] : '',
+          projectId: typeof payload['projectId'] === 'string' ? payload['projectId'] : '',
+          payload: payload['payload'] ?? {},
+        }),
+      );
+    } catch (error) {
+      return failure(reply, error);
+    }
+  });
 
   app.get<{ Params: { workflowId: string } }>(
     '/api/workflows/:workflowId/runs',

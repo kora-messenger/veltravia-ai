@@ -30,6 +30,7 @@ import { PostgresAppTransferStore } from './repositories/ownership-transfers.js'
 import { PostgresSharingStore } from './repositories/sharing.js';
 import { PostgresEmbedStore } from './repositories/embeds.js';
 import { PostgresWorkflowStore } from './repositories/workflows.js';
+import { PostgresWorkflowTriggerStore } from './repositories/workflow-triggers.js';
 import { PostgresWorkflowVersionStore } from './repositories/workflow-versions.js';
 import { PostgresAccessRequestStore } from './repositories/access-requests.js';
 import {
@@ -214,6 +215,7 @@ export interface PostgresStores {
   readonly embeds: PostgresEmbedStore;
   readonly workflows: PostgresWorkflowStore;
   readonly workflowVersions: PostgresWorkflowVersionStore;
+  readonly workflowTriggers: PostgresWorkflowTriggerStore;
 }
 
 export function createPostgresStores(database: Database): PostgresStores {
@@ -264,6 +266,7 @@ export function createPostgresStores(database: Database): PostgresStores {
     embeds: new PostgresEmbedStore(database),
     workflows: new PostgresWorkflowStore(database),
     workflowVersions: new PostgresWorkflowVersionStore(database),
+    workflowTriggers: new PostgresWorkflowTriggerStore(database),
   };
 }
 

@@ -3,8 +3,9 @@
 A workflow is a saved definition an owner can run: a named list of steps, each one
 a registered action with validated input, executed in order and recorded. This step
 builds the **engine**. The visual builder is Step 73 and version history is Step 74,
-both documented below. This step does not build event triggers (Step 75), schedules
-(Step 76), background agent execution (Step 77) or memory (Step 78).
+version history is Step 74 and event triggers are Step 75, all documented below.
+This step does not build schedules (Step 76), background agent execution (Step 77) or
+memory (Step 78).
 
 The engine is complete and tested. In this deployment it is **closed**, because
 running an automation on someone's application needs proof of who is asking, and
@@ -326,10 +327,42 @@ no retention policy and no pruning: older rows stay in the table until the workf
 itself is deleted, which cascades. A version is deleted only that way; an `UPDATE` on
 `workflow_versions` raises.
 
+## Event triggers (Step 75)
+
+A trigger subscribes one workflow to one registered event type. Everything an event
+can do is decided by two closed lists: the registry (which events exist and which
+fields they carry) and the operator table (`equals`, `not_equals`, `contains`,
+`starts_with`, `in`, `exists`, `not_exists`, `greater_than`, `less_than`). A
+condition compares a literal; it is never evaluated as an expression, so a filter
+cannot become code.
+
+- **Emitted today:** `workflow.run.completed` and `workflow.run.failed`, written by
+  the engine when a run reaches a terminal state. Nothing else is registered, because
+  a project or file event would need an emitter where that change happens, and a
+  catalogue entry that can never fire is a lie.
+- **No cascades:** a run started by an event does not announce one, so a trigger
+  cannot feed itself or chain.
+- **Idempotency:** `unique (trigger_id, event_id)` plus the run key
+  `event:<eventId>:<triggerId>` means a replayed event is answered with the delivery
+  and run it already produced.
+- **Refusals are recorded, not swallowed:** an event that fails its conditions is
+  stored as `skipped` with `no_condition_met`; a workflow that is not active gives
+  `workflow_not_active`; a mapping that no longer addresses a step gives
+  `mapping_failed`; a refused run gives `run_refused` with the engine's code.
+- **Retries are bounded** to three attempts per delivery, through the owner route
+  only.
+- **Payloads are stored redacted** for the history screen, and a credential-shaped
+  value is refused outright at validation.
+
+Internal ingestion is `POST /api/workflows/events/ingest`, operator-gated with
+`VELTRAVIA_OPERATOR_TOKEN`, and returns `503 WORKFLOW_EVENT_INGEST_CLOSED` when no
+token is configured. It is not a product route: an event is produced inside the
+platform, so its owner comes from the thing that happened, never from a request.
+
 ## What is not here
 
 - No templates, no copy, no import/export of a canvas.
-- No event triggers (Step 75) and no schedules (Step 76).
+- No schedules (Step 76), no cron, no time-based trigger of any kind.
 - No background agent execution (Step 77): a step runs inside the request, bounded
   by its budget.
 - No multi-agent or sub-agent execution (Step 79), no persistent memory (Step 78),

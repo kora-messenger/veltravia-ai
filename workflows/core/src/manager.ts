@@ -24,6 +24,23 @@ import { definitionSummary, validateDefinition, validateWorkflowText } from './d
 import { WorkflowError } from './errors.js';
 import { redactedMessage, redactedRecord } from './redaction.js';
 import {
+  BUILTIN_EVENT_TYPES,
+  createEventRegistry,
+  EVENT_LIMITS,
+  mapEventInput,
+  matchesConditions,
+  redactedEventPayload,
+  validateEventPayload,
+  validateTriggerDraft,
+  type DeliveryReason,
+  type DeliveryStatus,
+  type EventDelivery,
+  type TriggerStatus,
+  type WorkflowEventRegistry,
+  type WorkflowTrigger,
+  type WorkflowTriggerStore,
+} from './events.js';
+import {
   checksumOf,
   compareSnapshots,
   snapshotOf,
@@ -192,11 +209,16 @@ export interface WorkflowManagerOptions {
   readonly newId?: (prefix: string) => string;
   /** Version history (Step 74). Without one, snapshots are simply not kept. */
   readonly versions?: WorkflowVersionPort | null;
+  /** Event triggers and their deliveries. Without one, events are not delivered. */
+  readonly triggers?: WorkflowTriggerStore | null;
+  readonly events?: WorkflowEventRegistry;
 }
 
 export interface WorkflowManager {
   /** The actions this manager can run. The builder validates against the same set. */
   readonly registry: WorkflowActionRegistry;
+  /** The events this manager can deliver, so the builder reads the same list. */
+  readonly events: WorkflowEventRegistry;
   capabilities(): Promise<WorkflowCapabilities>;
   createWorkflow(input: CreateWorkflowInput): Promise<WorkflowView>;
   getWorkflow(callerProof: unknown, workflowId: string): Promise<WorkflowView>;
@@ -214,6 +236,47 @@ export interface WorkflowManager {
   }): Promise<readonly WorkflowRunView[]>;
   cancelRun(input: RunRefInput & { readonly reason?: string }): Promise<WorkflowRunView>;
   retryRun(input: RunRefInput): Promise<WorkflowRunView>;
+  /** Test seam: reconcile one run now, as the read paths do on their own. */
+  reconcileForTest(runId: string): Promise<void>;
+  listTriggers(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+  }): Promise<readonly WorkflowTrigger[]>;
+  createTrigger(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+    readonly trigger: unknown;
+  }): Promise<WorkflowTrigger>;
+  updateTrigger(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+    readonly triggerId: string;
+    readonly expectedRevision: number;
+    readonly trigger?: unknown;
+    readonly status?: TriggerStatus;
+  }): Promise<WorkflowTrigger>;
+  removeTrigger(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+    readonly triggerId: string;
+  }): Promise<{ readonly removed: boolean }>;
+  listDeliveries(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+  }): Promise<readonly EventDelivery[]>;
+  retryDelivery(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+    readonly deliveryId: string;
+  }): Promise<EventDelivery>;
+  ingestEvent(input: {
+    readonly id: string;
+    readonly type: string;
+    readonly ownerRef: string;
+    readonly projectId: string;
+    readonly payload: unknown;
+    readonly occurredAt?: string;
+  }): Promise<{ readonly accepted: number; readonly deliveries: readonly EventDelivery[] }>;
   listVersions(input: {
     readonly callerProof: unknown;
     readonly workflowId: string;
@@ -366,6 +429,8 @@ export function createWorkflowManager(options: WorkflowManagerOptions): Workflow
     options.newId ?? ((prefix: string) => `${prefix}_${globalThis.crypto.randomUUID()}`);
   const actions =
     options.actions ?? createActionRegistry([projectReadAction(options.projects), runNoteAction()]);
+  const triggers = options.triggers ?? null;
+  const events = options.events ?? createEventRegistry(BUILTIN_EVENT_TYPES);
   const tasks = options.tasks ?? null;
   const metering = options.metering ?? null;
   const versions = options.versions ?? null;
@@ -1044,7 +1109,7 @@ export function createWorkflowManager(options: WorkflowManagerOptions): Workflow
             ? 'workflow.run.completed'
             : 'workflow.run.failed';
 
-    return store.updateRun(
+    const settled = await store.updateRun(
       {
         ...run,
         status: input.status,
@@ -1061,6 +1126,9 @@ export function createWorkflowManager(options: WorkflowManagerOptions): Workflow
         ...(input.error === null ? {} : { code: input.error.code }),
       }),
     );
+    const owner = await store.get(settled.workflowId);
+    if (owner !== null) await announceRun(settled, owner);
+    return settled;
   }
 
   async function execute(input: ExecuteWorkflowInput): Promise<WorkflowRunView> {
@@ -1209,6 +1277,397 @@ export function createWorkflowManager(options: WorkflowManagerOptions): Workflow
       occurredAt: entry.occurredAt,
       runId: entry.runId,
     }));
+  }
+
+  /* ------------------------------------------------- event triggers (Step 75) */
+
+  async function listTriggers(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+  }): Promise<readonly WorkflowTrigger[]> {
+    const owner = await actor(input.callerProof);
+    const workflow = await ownedWorkflow(owner, input.workflowId);
+    if (triggers === null) {
+      throw new WorkflowError(
+        'WORKFLOW_EVENT_INVALID',
+        'Event triggers are not configured in this deployment.',
+      );
+    }
+    return triggers.listForWorkflow(workflow.id);
+  }
+
+  async function createTrigger(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+    readonly trigger: unknown;
+  }): Promise<WorkflowTrigger> {
+    const owner = await actor(input.callerProof);
+    const workflow = await ownedWorkflow(owner, input.workflowId);
+    if (triggers === null) {
+      throw new WorkflowError(
+        'WORKFLOW_EVENT_INVALID',
+        'Event triggers are not configured in this deployment.',
+      );
+    }
+    const draft = validateTriggerDraft(input.trigger, events, workflow.definition);
+    const existing = await triggers.listForWorkflow(workflow.id);
+    if (existing.some((entry) => entry.eventType === draft.eventType)) {
+      throw new WorkflowError(
+        'WORKFLOW_TRIGGER_DUPLICATE',
+        `This workflow already responds to ${draft.eventType}.`,
+        { eventType: draft.eventType },
+      );
+    }
+    const at = nowIso();
+    return triggers.create({
+      id: newId('wft'),
+      workflowId: workflow.id,
+      ownerRef: owner,
+      projectId: workflow.projectId,
+      eventType: draft.eventType,
+      conditions: draft.conditions,
+      mapping: draft.mapping,
+      // A new trigger starts paused: subscribing is a configuration decision,
+      // arming it is a separate one.
+      status: 'paused',
+      revision: 1,
+      createdAt: at,
+      updatedAt: at,
+      createdBy: owner,
+    });
+  }
+
+  async function updateTrigger(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+    readonly triggerId: string;
+    readonly expectedRevision: number;
+    readonly trigger?: unknown;
+    readonly status?: TriggerStatus;
+  }): Promise<WorkflowTrigger> {
+    const owner = await actor(input.callerProof);
+    const workflow = await ownedWorkflow(owner, input.workflowId);
+    if (triggers === null) {
+      throw new WorkflowError(
+        'WORKFLOW_EVENT_INVALID',
+        'Event triggers are not configured in this deployment.',
+      );
+    }
+    const trigger = await ownedTrigger(owner, workflow.id, input.triggerId);
+    if (trigger.revision !== input.expectedRevision) {
+      throw new WorkflowError(
+        'WORKFLOW_REVISION_CONFLICT',
+        'This trigger changed since you loaded it. Reload and try again.',
+        { revision: trigger.revision },
+      );
+    }
+    const draft =
+      input.trigger === undefined
+        ? { eventType: trigger.eventType, conditions: trigger.conditions, mapping: trigger.mapping }
+        : validateTriggerDraft(input.trigger, events, workflow.definition);
+    if (draft.eventType !== trigger.eventType) {
+      const existing = await triggers.listForWorkflow(workflow.id);
+      if (existing.some((entry) => entry.eventType === draft.eventType)) {
+        throw new WorkflowError(
+          'WORKFLOW_TRIGGER_DUPLICATE',
+          `This workflow already responds to ${draft.eventType}.`,
+          { eventType: draft.eventType },
+        );
+      }
+    }
+    return triggers.update(
+      {
+        ...trigger,
+        eventType: draft.eventType,
+        conditions: draft.conditions,
+        mapping: draft.mapping,
+        status: input.status ?? trigger.status,
+        revision: trigger.revision + 1,
+        updatedAt: nowIso(),
+      },
+      trigger.revision,
+    );
+  }
+
+  async function removeTrigger(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+    readonly triggerId: string;
+  }): Promise<{ readonly removed: boolean }> {
+    const owner = await actor(input.callerProof);
+    const workflow = await ownedWorkflow(owner, input.workflowId);
+    if (triggers === null) {
+      throw new WorkflowError(
+        'WORKFLOW_EVENT_INVALID',
+        'Event triggers are not configured in this deployment.',
+      );
+    }
+    await ownedTrigger(owner, workflow.id, input.triggerId);
+    return { removed: await triggers.remove(input.triggerId) };
+  }
+
+  async function ownedTrigger(
+    ownerRef: string,
+    workflowId: string,
+    triggerId: string,
+  ): Promise<WorkflowTrigger> {
+    const found = await triggers?.get(triggerId);
+    // Another owner's trigger is indistinguishable from one that does not exist.
+    if (found === null || found === undefined || found.ownerRef !== ownerRef) {
+      throw new WorkflowError('WORKFLOW_TRIGGER_NOT_FOUND', 'That trigger does not exist.');
+    }
+    if (found.workflowId !== workflowId) {
+      throw new WorkflowError(
+        'WORKFLOW_TRIGGER_NOT_FOUND',
+        'That trigger belongs to another workflow.',
+      );
+    }
+    return found;
+  }
+
+  async function listDeliveries(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+  }): Promise<readonly EventDelivery[]> {
+    const owner = await actor(input.callerProof);
+    const workflow = await ownedWorkflow(owner, input.workflowId);
+    if (triggers === null) {
+      throw new WorkflowError(
+        'WORKFLOW_EVENT_INVALID',
+        'Event triggers are not configured in this deployment.',
+      );
+    }
+    return triggers.listDeliveries(workflow.id, EVENT_LIMITS.maxDeliveries);
+  }
+
+  /**
+   * Deliver one event to every active trigger subscribed to it.
+   *
+   * There is no caller here on purpose. An event is produced inside the platform,
+   * and its owner is the owner of the thing that happened, never a header or a
+   * body field a browser could set. The only way in is the internal route, which
+   * is operator-gated and off in this deployment.
+   */
+  async function ingestEvent(input: {
+    readonly id: string;
+    readonly type: string;
+    readonly ownerRef: string;
+    readonly projectId: string;
+    readonly payload: unknown;
+    readonly occurredAt?: string;
+  }): Promise<{
+    readonly accepted: number;
+    readonly deliveries: readonly EventDelivery[];
+  }> {
+    const descriptor = events.get(input.type);
+    if (descriptor === null) {
+      throw new WorkflowError(
+        'WORKFLOW_EVENT_UNKNOWN',
+        `"${input.type}" is not a registered event.`,
+        {
+          eventType: input.type,
+        },
+      );
+    }
+    const payload = validateEventPayload(descriptor, input.payload);
+    const recorded: EventDelivery[] = [];
+    let started = 0;
+
+    const active =
+      triggers === null
+        ? []
+        : await triggers.listActive(input.ownerRef, input.projectId, input.type);
+
+    for (const trigger of active) {
+      const { delivery, fresh } = await deliver(trigger, {
+        id: input.id,
+        type: input.type,
+        payload,
+        occurredAt: input.occurredAt ?? nowIso(),
+        actor: input.ownerRef,
+      });
+      recorded.push(delivery);
+      // Only a delivery this call actually made counts as accepted. A replay is
+      // reported with the run it produced last time, not as a second acceptance.
+      if (fresh && delivery.status === 'started') started += 1;
+    }
+
+    return { accepted: started, deliveries: recorded };
+  }
+
+  async function deliver(
+    trigger: WorkflowTrigger,
+    event: {
+      readonly id: string;
+      readonly type: string;
+      readonly payload: Readonly<Record<string, string | number | boolean>>;
+      readonly occurredAt: string;
+      readonly actor: string;
+    },
+  ): Promise<{ readonly delivery: EventDelivery; readonly fresh: boolean }> {
+    if (triggers === null) {
+      throw new WorkflowError('WORKFLOW_EVENT_INVALID', 'Event triggers are not configured.');
+    }
+    // A replayed event is answered with the delivery it already produced. No new
+    // row, no second run, no second reservation.
+    const seen = await triggers.findDelivery(trigger.id, event.id);
+    if (seen !== null) return { delivery: seen, fresh: false };
+
+    const base = {
+      id: newId('wfd'),
+      triggerId: trigger.id,
+      workflowId: trigger.workflowId,
+      ownerRef: trigger.ownerRef,
+      projectId: trigger.projectId,
+      eventId: event.id,
+      eventType: event.type,
+      occurredAt: event.occurredAt,
+      recordedAt: nowIso(),
+      payload: redactedEventPayload(event.payload),
+      attempts: 1,
+    };
+
+    const record = async (
+      status: DeliveryStatus,
+      reason: DeliveryReason,
+      detail: string,
+      runId: string | null = null,
+    ): Promise<{ delivery: EventDelivery; fresh: boolean }> => ({
+      delivery: await triggers.recordDelivery({ ...base, status, reason, detail, runId }),
+      fresh: true,
+    });
+
+    if (!matchesConditions(trigger.conditions, event.payload)) {
+      return record(
+        'skipped',
+        'no_condition_met',
+        'The event did not meet this trigger’s conditions.',
+      );
+    }
+
+    const workflow = await store.get(trigger.workflowId);
+    if (workflow === null || workflow.ownerRef !== trigger.ownerRef) {
+      return record(
+        'rejected',
+        'run_refused',
+        'The workflow this trigger belongs to no longer exists.',
+      );
+    }
+    if (workflow.status !== 'active') {
+      return record(
+        'skipped',
+        'workflow_not_active',
+        `The workflow is ${workflow.status}, so the event was not run.`,
+      );
+    }
+
+    let mapped: Readonly<Record<string, string | number | boolean>>;
+    try {
+      mapped = await mappedRunInput(workflow, trigger, event.payload);
+    } catch (error) {
+      return record('rejected', 'mapping_failed', redactedMessage(error));
+    }
+
+    try {
+      const run = await startRun(trigger.ownerRef, workflow, {
+        // The event's identity is the run's identity: a duplicate cannot double-run.
+        key: normaliseKey(`event:${event.id}:${trigger.id}`),
+        attempt: 1,
+        retryOf: null,
+        input: mapped,
+        actor: `event:${trigger.id}`,
+      });
+      return record('started', 'started', `Started run ${run.id}.`, run.id);
+    } catch (error) {
+      const refused = error instanceof WorkflowError ? error.code : 'WORKFLOW_RUN_REFUSED';
+      return record('failed', 'run_refused', `${refused}: ${redactedMessage(error)}`);
+    }
+  }
+
+  async function mappedRunInput(
+    workflow: Workflow,
+    trigger: WorkflowTrigger,
+    payload: Readonly<Record<string, string | number | boolean>>,
+  ): Promise<Readonly<Record<string, string | number | boolean>>> {
+    // Re-checked at delivery time: the workflow may have been edited since the
+    // trigger was written, and a mapping must never address a step that is gone.
+    validateTriggerDraft(
+      { eventType: trigger.eventType, conditions: trigger.conditions, mapping: trigger.mapping },
+      events,
+      workflow.definition,
+    );
+    return mapEventInput(trigger.mapping, payload);
+  }
+
+  /**
+   * Announce a terminal run to the trigger system.
+   *
+   * Called after the run is written, never before, so a subscriber cannot observe a
+   * run that does not exist yet. A failure here is logged and swallowed: the run
+   * already happened, and an event system must not be able to rewrite that.
+   */
+  async function announceRun(run: WorkflowRun, workflow: Workflow): Promise<void> {
+    if (triggers === null) return;
+    // A run started by an event never announces one, so a trigger cannot feed
+    // itself or chain into a loop. Cascades are a Step 75 non-goal.
+    if (run.idempotencyKey !== null && run.idempotencyKey.startsWith('event:')) return;
+    const type = run.status === 'completed' ? 'workflow.run.completed' : 'workflow.run.failed';
+    try {
+      await ingestEvent({
+        id: `${run.id}:${run.status}`,
+        type,
+        ownerRef: run.ownerRef,
+        projectId: workflow.projectId,
+        payload: {
+          workflowId: workflow.id,
+          runId: run.id,
+          workflowName: workflow.name,
+          ...(run.status === 'completed'
+            ? { stepCount: workflow.definition.steps.length }
+            : { reason: run.error?.code ?? 'failed' }),
+        },
+      });
+    } catch {
+      // The run is the record of what happened; the announcement is a side effect.
+    }
+  }
+
+  async function retryDelivery(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+    readonly deliveryId: string;
+  }): Promise<EventDelivery> {
+    const owner = await actor(input.callerProof);
+    const workflow = await ownedWorkflow(owner, input.workflowId);
+    if (triggers === null) {
+      throw new WorkflowError('WORKFLOW_EVENT_INVALID', 'Event triggers are not configured.');
+    }
+    const list = await triggers.listDeliveries(workflow.id, EVENT_LIMITS.maxDeliveries);
+    const delivery = list.find((entry) => entry.id === input.deliveryId);
+    if (delivery === undefined) {
+      throw new WorkflowError('WORKFLOW_TRIGGER_NOT_FOUND', 'That delivery does not exist.');
+    }
+    if (delivery.status !== 'failed') {
+      throw new WorkflowError(
+        'WORKFLOW_EVENT_INVALID',
+        `A ${delivery.status} delivery cannot be retried.`,
+      );
+    }
+    if (delivery.attempts >= EVENT_LIMITS.maxAttempts) {
+      throw new WorkflowError(
+        'WORKFLOW_LIMIT_REACHED',
+        `This delivery has used its ${EVENT_LIMITS.maxAttempts} attempts.`,
+      );
+    }
+    const trigger = await ownedTrigger(owner, workflow.id, delivery.triggerId);
+    const replayed = await deliver(trigger, {
+      id: `${delivery.eventId}#retry${delivery.attempts + 1}`,
+      type: delivery.eventType,
+      payload: delivery.payload,
+      occurredAt: delivery.occurredAt,
+      actor: owner,
+    });
+    return triggers.updateDelivery({ ...replayed.delivery, attempts: delivery.attempts + 1 });
   }
 
   /* ---------------------------------------------------- version history (Step 74) */
@@ -1428,6 +1887,18 @@ export function createWorkflowManager(options: WorkflowManagerOptions): Workflow
 
   return {
     registry: actions,
+    events,
+    listTriggers,
+    createTrigger,
+    updateTrigger,
+    removeTrigger,
+    listDeliveries,
+    retryDelivery,
+    ingestEvent,
+    async reconcileForTest(runId: string) {
+      const run = await store.getRun(runId);
+      if (run !== null) await reconcile(run);
+    },
     capabilities,
     createWorkflow,
     getWorkflow,

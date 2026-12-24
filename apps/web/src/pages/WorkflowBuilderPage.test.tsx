@@ -229,7 +229,11 @@ describe('workflow builder', () => {
       expect(screen.getByTestId('validation-state').textContent).toMatch(/Ready to save/),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+    // The event panel on this page can raise its own alert, so assert on the
+    // builder's own notice rather than on "some alert exists".
+    await waitFor(() =>
+      expect(screen.getByTestId('save-notice').textContent).toMatch(/changed since you loaded/),
+    );
     expect(screen.getByTestId('dirty-state').textContent).toBe('Unsaved changes');
   });
 

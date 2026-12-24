@@ -2,7 +2,7 @@
 
 Veltravia AI is an advanced AI software-development platform. Its long-term goal is a system that can build web and mobile applications, backend systems and APIs, generate and modify code, test and debug projects, connect to multiple AI providers and external services, maintain project memory, and improve itself through a controlled, reviewed self-development process.
 
-**Current development stage: Step 74 complete. Workflow versions and recovery, on top of Step 73's visual builder, Step 72's automation engine, Step 71 secure app embedding, Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
+**Current development stage: Step 75 complete. Event-based automation, on top of Step 74's workflow versions and recovery, Step 73's visual builder, Step 72's automation engine, Step 71 secure app embedding, Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
 
 Steps 37 to 41, in short (the paragraph below stops at Step 36 and is kept as written):
 
@@ -1191,6 +1191,36 @@ PostgreSQL-backed suite: **426 files passed, 2 skipped; 5,631 tests passed, 8 sk
 (`github-pages` 1.00 MB, serving `TemplatesPage-CJUI92A8.js` and `TemplatesPage-DB5UzCs6.css`);
 Android APK `49916934251` success (`veltravia-ai-debug-apk` 4.53 MB). Prettier, ESLint, TypeScript
 and the production build all pass.
+
+## Product Step 75 - Event-based automation
+
+A trigger subscribes one workflow to one registered event. The event catalogue is a
+closed list of what this build actually emits, so nothing is announced that cannot
+fire.
+
+- `workflows/core/src/events.ts`: the event registry (type, title, and the payload
+  fields an event may carry), the operator table a condition may use, payload
+  validation that refuses unknown fields and credential-shaped values, and
+  `validateTriggerDraft`, which checks a trigger against both its event and its
+  workflow.
+- Two events are emitted today, both by the engine itself when a run reaches a
+  terminal state: `workflow.run.completed` and `workflow.run.failed`. A run started
+  by an event does not announce one, so a trigger cannot feed itself.
+- Delivery is idempotent twice over: `unique (trigger_id, event_id)` refuses a
+  second delivery, and the run it starts carries `event:<eventId>:<triggerId>` as its
+  Step 72 idempotency key, so a replay cannot start a second run or take a second
+  credit reservation.
+- A trigger starts paused and is armed deliberately. Every edit is a compare-and-set
+  on its revision. Removing it removes its delivery history with it.
+- Migration 031 adds `workflow_triggers`, `workflow_event_deliveries` and an
+  append-only `workflow_trigger_events` audit that refuses an UPDATE in the database.
+- `GET /api/workflows/events` is open, like the action catalogue, because it is a
+  closed list that belongs to nobody. The trigger, delivery and retry routes are
+  owner routes and answer `409 WORKFLOW_IDENTITY_UNAVAILABLE` here. Internal
+  ingestion is operator-gated and returns `503 WORKFLOW_EVENT_INGEST_CLOSED` without
+  a token, so a browser cannot fire an event.
+- The builder's Event automation panel shows the catalogue, and says plainly why
+  subscriptions and delivery history are closed instead of showing an empty list.
 
 ## Product Step 74 - Workflow versions and recovery
 

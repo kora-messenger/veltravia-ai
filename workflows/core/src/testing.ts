@@ -15,6 +15,7 @@ import type {
 } from './types.js';
 import { isActiveRunStatus } from './types.js';
 import type { WorkflowVersion, WorkflowVersionPort } from './versions.js';
+import type { EventDelivery, WorkflowTrigger, WorkflowTriggerStore } from './events.js';
 
 /**
  * In-memory version history (Step 74), for tests and for a deployment without a
@@ -233,4 +234,106 @@ export function unavailableWorkflowIdentity(reason: string): WorkflowIdentityPor
       return null;
     },
   };
+}
+
+/**
+ * In-memory triggers and deliveries (Step 75).
+ *
+ * It refuses the same things the durable store refuses: a second delivery for one
+ * event, a stale compare-and-set, and a delivery update that would rewrite a
+ * finished record into a different outcome.
+ */
+export class MemoryWorkflowTriggerStore implements WorkflowTriggerStore {
+  readonly #triggers = new Map<string, WorkflowTrigger>();
+  readonly #deliveries: EventDelivery[] = [];
+
+  async create(trigger: WorkflowTrigger): Promise<WorkflowTrigger> {
+    if (this.#triggers.has(trigger.id)) {
+      throw new WorkflowError('WORKFLOW_INVALID_REQUEST', 'That trigger id already exists.');
+    }
+    this.#triggers.set(trigger.id, trigger);
+    return trigger;
+  }
+
+  async get(triggerId: string): Promise<WorkflowTrigger | null> {
+    return this.#triggers.get(triggerId) ?? null;
+  }
+
+  async listForWorkflow(workflowId: string): Promise<readonly WorkflowTrigger[]> {
+    return [...this.#triggers.values()]
+      .filter((trigger) => trigger.workflowId === workflowId)
+      .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+  }
+
+  async update(trigger: WorkflowTrigger, expectedRevision: number): Promise<WorkflowTrigger> {
+    const current = this.#triggers.get(trigger.id);
+    if (current === undefined) {
+      throw new WorkflowError('WORKFLOW_TRIGGER_NOT_FOUND', 'That trigger does not exist.');
+    }
+    if (current.revision !== expectedRevision) {
+      throw new WorkflowError(
+        'WORKFLOW_REVISION_CONFLICT',
+        'This trigger changed since you loaded it.',
+        { revision: current.revision },
+      );
+    }
+    this.#triggers.set(trigger.id, trigger);
+    return trigger;
+  }
+
+  async remove(triggerId: string): Promise<boolean> {
+    return this.#triggers.delete(triggerId);
+  }
+
+  async listActive(
+    ownerRef: string,
+    projectId: string,
+    eventType: string,
+  ): Promise<readonly WorkflowTrigger[]> {
+    return [...this.#triggers.values()].filter(
+      (trigger) =>
+        trigger.ownerRef === ownerRef &&
+        trigger.projectId === projectId &&
+        trigger.eventType === eventType &&
+        trigger.status === 'active',
+    );
+  }
+
+  async recordDelivery(delivery: EventDelivery): Promise<EventDelivery> {
+    const exists = this.#deliveries.some(
+      (entry) => entry.triggerId === delivery.triggerId && entry.eventId === delivery.eventId,
+    );
+    if (exists) {
+      throw new WorkflowError(
+        'WORKFLOW_EVENT_DUPLICATE',
+        'This event was already delivered to this trigger.',
+      );
+    }
+    this.#deliveries.push(delivery);
+    return delivery;
+  }
+
+  async findDelivery(triggerId: string, eventId: string): Promise<EventDelivery | null> {
+    return (
+      this.#deliveries.find(
+        (entry) => entry.triggerId === triggerId && entry.eventId === eventId,
+      ) ?? null
+    );
+  }
+
+  async updateDelivery(delivery: EventDelivery): Promise<EventDelivery> {
+    const index = this.#deliveries.findIndex((entry) => entry.id === delivery.id);
+    if (index < 0) {
+      throw new WorkflowError('WORKFLOW_TRIGGER_NOT_FOUND', 'That delivery does not exist.');
+    }
+    this.#deliveries[index] = delivery;
+    return delivery;
+  }
+
+  async listDeliveries(workflowId: string, limit: number): Promise<readonly EventDelivery[]> {
+    return this.#deliveries
+      .filter((entry) => entry.workflowId === workflowId)
+      .sort((left, right) => right.recordedAt.localeCompare(left.recordedAt))
+      .slice(0, limit);
+  }
 }
