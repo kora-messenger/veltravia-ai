@@ -337,12 +337,15 @@ describe('frontend builder page', () => {
 
   it('switches panels on a phone-width layout', async () => {
     renderPage();
+    // The shell renders before its data arrives, and while it is loading the panel
+    // class is not set yet. Wait for the state this test is about rather than
+    // reading the loading shell; under full-suite load that took over a second.
     const container = await screen.findByTestId('frontend-builder');
-    expect(container.className).toContain('v-fbuilder--panel-builder');
+    await waitFor(() => expect(container.className).toContain('v-fbuilder--panel-builder'));
     fireEvent.click(screen.getByRole('button', { name: 'AI chat' }));
-    expect(container.className).toContain('v-fbuilder--panel-chat');
+    await waitFor(() => expect(container.className).toContain('v-fbuilder--panel-chat'));
     fireEvent.click(screen.getByRole('button', { name: 'Files' }));
-    expect(container.className).toContain('v-fbuilder--panel-files');
+    await waitFor(() => expect(container.className).toContain('v-fbuilder--panel-files'));
   });
 
   it('tells the user a project without a workspace cannot be built yet', async () => {
