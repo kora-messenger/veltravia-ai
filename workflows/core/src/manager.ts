@@ -1211,7 +1211,6 @@ export function createWorkflowManager(options: WorkflowManagerOptions): Workflow
     }));
   }
 
-
   /* ---------------------------------------------------- version history (Step 74) */
 
   /**

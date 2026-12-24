@@ -41,7 +41,10 @@ export class MemoryWorkflowVersionStore implements WorkflowVersionPort {
         steps: Object.freeze(version.definition.steps.map((step) => Object.freeze({ ...step }))),
       }),
     });
-    this.#versions.set(key, [...existing, frozen].sort((left, right) => left.version - right.version));
+    this.#versions.set(
+      key,
+      [...existing, frozen].sort((left, right) => left.version - right.version),
+    );
     return frozen;
   }
 
