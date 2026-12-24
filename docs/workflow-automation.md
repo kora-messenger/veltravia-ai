@@ -2,9 +2,9 @@
 
 A workflow is a saved definition an owner can run: a named list of steps, each one
 a registered action with validated input, executed in order and recorded. This step
-builds the **engine**. It does not build the visual builder (Step 73), workflow
-versions (Step 74), event triggers (Step 75), schedules (Step 76), background agent
-execution (Step 77) or memory (Step 78).
+builds the **engine**. The visual builder is Step 73 and version history is Step 74,
+both documented below. This step does not build event triggers (Step 75), schedules
+(Step 76), background agent execution (Step 77) or memory (Step 78).
 
 The engine is complete and tested. In this deployment it is **closed**, because
 running an automation on someone's application needs proof of who is asking, and
@@ -180,26 +180,31 @@ this package.
 
 ## API
 
-| Method | Path                                            | Who   | What                                                     |
-| ------ | ----------------------------------------------- | ----- | -------------------------------------------------------- |
-| GET    | `/api/workflows/capabilities`                   | open  | What this deployment can do, including why not           |
-| GET    | `/api/workflows/actions`                        | open  | The action catalogue, with availability                  |
-| POST   | `/api/workflows`                                | owner | Create a draft (201)                                     |
-| GET    | `/api/workflows?projectId=`                     | owner | List the caller's workflows                              |
-| GET    | `/api/workflows/:workflowId`                    | owner | One workflow                                             |
-| PATCH  | `/api/workflows/:workflowId`                    | owner | Name, description or definition, with `expectedRevision` |
-| POST   | `/api/workflows/:workflowId/status`             | owner | `activate`, `pause`, `disable`, `archive`                |
-| POST   | `/api/workflows/:workflowId/runs`               | owner | Request a run (202)                                      |
-| GET    | `/api/workflows/:workflowId/runs`               | owner | Run history (50 most recent)                             |
-| GET    | `/api/workflows/:workflowId/runs/:runId`        | owner | One run, reconciled if stale                             |
-| POST   | `/api/workflows/:workflowId/runs/:runId/cancel` | owner | Cancel a live run                                        |
-| POST   | `/api/workflows/:workflowId/runs/:runId/retry`  | owner | Retry a failed run (202)                                 |
-| GET    | `/api/workflows/:workflowId/history`            | owner | The audit trail                                          |
+| Method | Path                                                   | Who   | What                                                     |
+| ------ | ------------------------------------------------------ | ----- | -------------------------------------------------------- |
+| GET    | `/api/workflows/capabilities`                          | open  | What this deployment can do, including why not           |
+| GET    | `/api/workflows/actions`                               | open  | The action catalogue, with availability                  |
+| POST   | `/api/workflows`                                       | owner | Create a draft (201)                                     |
+| GET    | `/api/workflows?projectId=`                            | owner | List the caller's workflows                              |
+| GET    | `/api/workflows/:workflowId`                           | owner | One workflow                                             |
+| PATCH  | `/api/workflows/:workflowId`                           | owner | Name, description or definition, with `expectedRevision` |
+| POST   | `/api/workflows/:workflowId/status`                    | owner | `activate`, `pause`, `disable`, `archive`                |
+| POST   | `/api/workflows/:workflowId/runs`                      | owner | Request a run (202)                                      |
+| GET    | `/api/workflows/:workflowId/runs`                      | owner | Run history (50 most recent)                             |
+| GET    | `/api/workflows/:workflowId/runs/:runId`               | owner | One run, reconciled if stale                             |
+| POST   | `/api/workflows/:workflowId/runs/:runId/cancel`        | owner | Cancel a live run                                        |
+| POST   | `/api/workflows/:workflowId/runs/:runId/retry`         | owner | Retry a failed run (202)                                 |
+| GET    | `/api/workflows/:workflowId/history`                   | owner | The audit trail                                          |
+| POST   | `/api/workflows/validate`                              | open  | Check a canvas graph or a definition, without saving     |
+| GET    | `/api/workflows/:workflowId/versions`                  | owner | Version history, newest first                            |
+| GET    | `/api/workflows/:workflowId/versions/:version`         | owner | One version                                              |
+| GET    | `/api/workflows/:workflowId/versions/:version/compare` | owner | Compare with another version or the current definition   |
+| POST   | `/api/workflows/:workflowId/versions/:version/restore` | owner | Restore as a new revision, with `expectedRevision`       |
 
 Errors carry a code and a sentence. The full table is in the API reference at
 `/api/docs`, where the owner routes are marked **unavailable in this deployment**
-with `WORKFLOW_IDENTITY_UNAVAILABLE`, and the two catalogue routes are marked
-operational.
+with `WORKFLOW_IDENTITY_UNAVAILABLE`, and the three catalogue routes
+(`capabilities`, `actions`, `validate`) are marked operational.
 
 ## Credits
 
@@ -231,7 +236,8 @@ Migration `029-workflows` adds three tables:
 - `workflow_events` - append-only, no foreign key, bounded detail.
 
 Verified in order against a fresh, empty PostgreSQL 18.6 database: 29 migrations
-applied, 0 skipped, three `workflow*` tables and their indexes present.
+applied, 0 skipped, three `workflow*` tables and their indexes present. Step 74 adds
+a fourth, `workflow_versions`; all 30 apply in order on an empty database.
 
 ## The builder (Step 73)
 
@@ -265,10 +271,63 @@ one:
   in progress. With no identity provider it reads "Execution unavailable" and the
   Save and Activate controls are disabled rather than failing on click.
 
+## Versions and recovery (Step 74)
+
+A version is an immutable snapshot of what a workflow was: its name, description and
+definition, at the revision that produced it. The workflow row stays the current
+state; `workflow_versions` is history. Nothing in the engine reads a version to run a
+workflow, and no version can be edited.
+
+**When a version is written.** On creation, and on every save that changes the
+content. A save whose name, description and definition match the newest snapshot
+records nothing, so clicking save twice does not fill the history with copies. The
+comparison is a checksum over exactly those three fields.
+
+**What a version holds.** Its own id, the workflow and owner it belongs to, the
+version number (1, 2, 3… per workflow), the revision it came from, the snapshot, the
+checksum, `source` (`save`, `restore` or `recovered`), `restoredFrom` for a restore,
+who saved it, and when.
+
+**Comparison.** `GET /api/workflows/:id/versions/:version/compare?to=<version|current>`
+returns a structural diff: which steps were added or removed, which changed and in
+what way (action, input field names, dependencies, display name, position), whether
+the same steps now run in a different order, and whether the name or description
+changed. Input _values_ are not printed: the diff names the fields that changed.
+
+**Restore appends, it does not rewind.** A restore reads an old snapshot and writes
+it as a new revision through the same compare-and-set the editor uses, so the caller
+must send `expectedRevision`. A stale canvas gets `WORKFLOW_REVISION_CONFLICT` and
+nothing is written. The new state becomes a new version with `source: 'restore'` and
+`restoredFrom: <version>`; every earlier version is still there and still readable.
+
+**Recovery.** Version history is written after the workflow row is committed, so a
+failure between the two cannot lose the workflow itself. When that happens the
+manager appends a `workflow.refused` audit event with `stage: 'version.record'`
+rather than swallowing it, and the next read reconciles: if the newest version does
+not match the workflow's current revision or content, the current state is recorded
+as a version with `source: 'recovered'`, and the response says `recovered: true`.
+The screen states that a snapshot was recorded from the current definition.
+
+**Routes.** `GET /api/workflows/:id/versions`, `GET /api/workflows/:id/versions/:version`,
+`GET /api/workflows/:id/versions/:version/compare`, `POST /api/workflows/:id/versions/:version/restore`.
+All four are owner-scoped through the same identity gate as the rest of the engine,
+which means in this deployment every one of them answers
+`409 WORKFLOW_IDENTITY_UNAVAILABLE`. Versions are not readable, comparable or
+restorable through the deployed site, because there is no trusted identity provider
+and no API host. Nothing is faked to make the screen look finished.
+
+**On screen.** Editing a saved workflow shows a history panel: every version newest
+first with its number, source and time; pick two to compare; pick one to restore. It
+has loading, empty and error states, and with no identity provider the restore
+control is disabled with the reason beside it instead of failing on click.
+
+**Limits.** The list returns at most 200 versions per workflow, newest first. There is
+no retention policy and no pruning: older rows stay in the table until the workflow
+itself is deleted, which cascades. A version is deleted only that way; an `UPDATE` on
+`workflow_versions` raises.
+
 ## What is not here
 
-- No workflow versions or rollback (Step 74): the builder edits the current
-  definition, and history is the audit trail, not a restore point.
 - No templates, no copy, no import/export of a canvas.
 - No event triggers (Step 75) and no schedules (Step 76).
 - No background agent execution (Step 77): a step runs inside the request, bounded
@@ -279,3 +338,6 @@ one:
   this step; running one as a collaborator needs the Step 68 sharing identity, which
   is unavailable.
 - No `postMessage`, no webhook and no outbound call of any kind.
+- No version retention policy and no pruning: history grows with each change and is
+  deleted only with the workflow. There is no "delete this version", no tags, no
+  branching and no published/live split; a version is a snapshot, not a release.

@@ -2,7 +2,7 @@
 
 Veltravia AI is an advanced AI software-development platform. Its long-term goal is a system that can build web and mobile applications, backend systems and APIs, generate and modify code, test and debug projects, connect to multiple AI providers and external services, maintain project memory, and improve itself through a controlled, reviewed self-development process.
 
-**Current development stage: Step 73 complete. The visual workflow builder, on top of Step 72's automation engine, Step 71 secure app embedding, Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
+**Current development stage: Step 74 complete. Workflow versions and recovery, on top of Step 73's visual builder, Step 72's automation engine, Step 71 secure app embedding, Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
 
 Steps 37 to 41, in short (the paragraph below stops at Step 36 and is kept as written):
 
@@ -1191,6 +1191,32 @@ PostgreSQL-backed suite: **426 files passed, 2 skipped; 5,631 tests passed, 8 sk
 (`github-pages` 1.00 MB, serving `TemplatesPage-CJUI92A8.js` and `TemplatesPage-DB5UzCs6.css`);
 Android APK `49916934251` success (`veltravia-ai-debug-apk` 4.53 MB). Prettier, ESLint, TypeScript
 and the production build all pass.
+
+## Product Step 74 - Workflow versions and recovery
+
+Every intentional save of a workflow now leaves a snapshot that cannot be edited, so
+a definition can be read back, compared and restored instead of only overwritten.
+
+- `workflows/core/src/versions.ts`: the snapshot, its checksum and a structural diff
+  (steps added, removed, changed or reordered, and what changed inside each step).
+- Saving identical content records nothing, so a repeated save does not fill the
+  history with copies.
+- A restore appends: it writes the old snapshot as a new revision through the same
+  compare-and-set the editor uses, so a stale canvas is refused with
+  `WORKFLOW_REVISION_CONFLICT` and no historical row is touched.
+- A version write that fails after the workflow is committed is not swallowed: it is
+  audited, and the next read records the gap as a `recovered` version and says so.
+- Migration `030-workflow-versions`: `workflow_versions` is append-only by trigger,
+  version numbers are unique per workflow, and rows go only when the workflow does.
+- `GET /api/workflows/:id/versions`, `.../versions/:version`, `.../compare` and
+  `POST .../versions/:version/restore`. All owner-scoped, so all four answer
+  `409 WORKFLOW_IDENTITY_UNAVAILABLE` in this deployment.
+- The builder's history panel lists versions, compares two and offers a restore that
+  is disabled, with the reason beside it, while identity is unavailable. No version
+  is readable, comparable or restorable through the deployed site yet, and the screen
+  says so rather than pretending.
+
+See [docs/workflow-automation.md](docs/workflow-automation.md).
 
 ## Product Step 73 - Workflow builder and validation
 
