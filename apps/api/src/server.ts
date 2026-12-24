@@ -173,6 +173,7 @@ import { createEmbedService } from './embed-service.js';
 import { registerEmbedRoutes } from './routes/embeds.js';
 import { createWorkflowService } from './workflow-service.js';
 import { registerWorkflowRoutes } from './routes/workflows.js';
+import { createSchedulerWorker } from './scheduler-worker.js';
 import { createSharingService } from './sharing-service.js';
 import { recordRoutes } from './route-inventory.js';
 import { registerApiDocsRoutes } from './routes/api-docs.js';
@@ -1193,8 +1194,40 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     ...(persistence?.stores?.workflowTriggers === undefined
       ? {}
       : { triggers: persistence.stores.workflowTriggers }),
+    ...(persistence?.stores?.workflowSchedules === undefined
+      ? {}
+      : { schedules: persistence.stores.workflowSchedules }),
   });
-  registerWorkflowRoutes(app, { workflows });
+  registerWorkflowRoutes(app, {
+    workflows,
+    ...(env.VELTRAVIA_WALLET_ADMIN_TOKEN?.trim()
+      ? { operatorToken: env.VELTRAVIA_WALLET_ADMIN_TOKEN.trim() }
+      : {}),
+  });
+
+  /*
+   * Step 76: the scheduler. It runs only when a persistence layer is present and
+   * an interval is configured, because a scheduler with no durable queue would be
+   * a timer pretending to be a promise. The interval is off by default, so this
+   * deployment schedules nothing until someone asks it to.
+   */
+  const schedulerIntervalMs = Number(env.VELTRAVIA_SCHEDULER_INTERVAL_MS ?? '0');
+  if (
+    Number.isFinite(schedulerIntervalMs) &&
+    schedulerIntervalMs >= 1_000 &&
+    persistence !== null
+  ) {
+    const scheduler = createSchedulerWorker({
+      manager: workflows.manager,
+      workerId: `api-${process.pid}`,
+      intervalMs: schedulerIntervalMs,
+      log: (message, detail) => app.log.info({ ...detail }, message),
+    });
+    scheduler.start();
+    app.addHook('onClose', async () => {
+      scheduler.stop();
+    });
+  }
 
   /*
    * Step 70: the API reference. Registered last so the route inventory it reads

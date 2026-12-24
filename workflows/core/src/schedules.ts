@@ -49,12 +49,39 @@ export type ScheduleRule =
   | { readonly kind: 'once'; readonly at: string }
   | { readonly kind: 'cron'; readonly expression: string };
 
+/** How a failed occurrence is retried. Bounded, and never unbounded backoff. */
+export interface ScheduleRetryPolicy {
+  /** Attempts per occurrence, including the first. */
+  readonly maxAttempts: number;
+  /** Delay before the next attempt; doubled on each further attempt. */
+  readonly backoffMs: number;
+}
+
+export const DEFAULT_RETRY_POLICY: ScheduleRetryPolicy = { maxAttempts: 3, backoffMs: 60_000 };
+
+/** What a person supplies when they create or edit a schedule. */
+export interface ScheduleDraftInput {
+  readonly name: string;
+  readonly description?: string | null;
+  readonly rule: ScheduleRule;
+  readonly timeZone: string;
+  readonly startsAt?: string | null;
+  readonly endsAt?: string | null;
+  readonly retry?: { readonly maxAttempts?: number; readonly backoffMs?: number };
+}
+
 export interface WorkflowSchedule {
   readonly id: string;
   readonly workflowId: string;
+  /**
+   * The workflow revision this schedule was armed against. A schedule never
+   * follows a later edit on its own: a mismatch stops the occurrence and says so.
+   */
+  readonly workflowRevision: number;
   readonly ownerRef: string;
   readonly projectId: string;
   readonly name: string;
+  readonly description: string;
   /** IANA zone, e.g. `Africa/Lagos`. Never an offset: an offset cannot follow DST. */
   readonly timeZone: string;
   readonly rule: ScheduleRule;
@@ -68,6 +95,9 @@ export interface WorkflowSchedule {
   /** Cached for display only; the scheduler recomputes it when it claims. */
   readonly nextRunAt: string | null;
   readonly lastRunAt: string | null;
+  readonly retry: ScheduleRetryPolicy;
+  /** The last thing that went wrong, kept for the screen and the next reader. */
+  readonly lastError: string | null;
 }
 
 const FIELD_RANGES: Readonly<Record<CronField, { readonly min: number; readonly max: number }>> = {

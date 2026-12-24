@@ -24,6 +24,25 @@ import { definitionSummary, validateDefinition, validateWorkflowText } from './d
 import { WorkflowError } from './errors.js';
 import { redactedMessage, redactedRecord } from './redaction.js';
 import {
+  DEFAULT_RETRY_POLICY,
+  isValidTimeZone,
+  nextOccurrence,
+  occurrenceKey,
+  parseCron,
+  parseInstant,
+  SCHEDULE_LIMITS,
+  type ScheduleDraftInput,
+  type ScheduleRetryPolicy,
+  type ScheduleRule,
+  type ScheduleStatus,
+  type WorkflowSchedule,
+} from './schedules.js';
+import type {
+  ScheduleAuditRecord,
+  ScheduleOccurrence,
+  WorkflowScheduleStore,
+} from './schedule-store.js';
+import {
   BUILTIN_EVENT_TYPES,
   createEventRegistry,
   EVENT_LIMITS,
@@ -209,6 +228,8 @@ export interface WorkflowManagerOptions {
   readonly newId?: (prefix: string) => string;
   /** Version history (Step 74). Without one, snapshots are simply not kept. */
   readonly versions?: WorkflowVersionPort | null;
+  /** Schedules. Without one, no schedule can be created or run. */
+  readonly schedules?: WorkflowScheduleStore | null;
   /** Event triggers and their deliveries. Without one, events are not delivered. */
   readonly triggers?: WorkflowTriggerStore | null;
   readonly events?: WorkflowEventRegistry;
@@ -238,6 +259,54 @@ export interface WorkflowManager {
   retryRun(input: RunRefInput): Promise<WorkflowRunView>;
   /** Test seam: reconcile one run now, as the read paths do on their own. */
   reconcileForTest(runId: string): Promise<void>;
+  createSchedule(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+    readonly schedule: ScheduleDraftInput;
+  }): Promise<WorkflowSchedule>;
+  listSchedules(input: {
+    readonly callerProof: unknown;
+    readonly workflowId?: string | null;
+  }): Promise<readonly WorkflowSchedule[]>;
+  getSchedule(input: {
+    readonly callerProof: unknown;
+    readonly scheduleId: string;
+  }): Promise<WorkflowSchedule>;
+  updateSchedule(input: {
+    readonly callerProof: unknown;
+    readonly scheduleId: string;
+    readonly expectedRevision: number;
+    readonly schedule: ScheduleDraftInput;
+    readonly repinWorkflow?: boolean;
+  }): Promise<WorkflowSchedule>;
+  setScheduleStatus(input: {
+    readonly callerProof: unknown;
+    readonly scheduleId: string;
+    readonly expectedRevision: number;
+    readonly transition: 'pause' | 'resume' | 'cancel';
+  }): Promise<WorkflowSchedule>;
+  listScheduleOccurrences(input: {
+    readonly callerProof: unknown;
+    readonly scheduleId: string;
+    readonly limit?: number;
+  }): Promise<readonly ScheduleOccurrence[]>;
+  listScheduleAudit(input: {
+    readonly callerProof: unknown;
+    readonly scheduleId: string;
+    readonly limit?: number;
+  }): Promise<readonly ScheduleAuditRecord[]>;
+  tickSchedules(input: { readonly workerId: string; readonly limit?: number }): Promise<{
+    readonly recovered: number;
+    readonly retried: number;
+    readonly started: number;
+    readonly skipped: number;
+    readonly failed: number;
+  }>;
+  dueSchedules(input: { readonly limit?: number }): Promise<{
+    readonly due: readonly WorkflowSchedule[];
+    readonly retries: readonly ScheduleOccurrence[];
+    readonly abandoned: readonly ScheduleOccurrence[];
+  }>;
   listTriggers(input: {
     readonly callerProof: unknown;
     readonly workflowId: string;
@@ -430,6 +499,7 @@ export function createWorkflowManager(options: WorkflowManagerOptions): Workflow
   const actions =
     options.actions ?? createActionRegistry([projectReadAction(options.projects), runNoteAction()]);
   const triggers = options.triggers ?? null;
+  const schedules = options.schedules ?? null;
   const events = options.events ?? createEventRegistry(BUILTIN_EVENT_TYPES);
   const tasks = options.tasks ?? null;
   const metering = options.metering ?? null;
@@ -1670,6 +1740,625 @@ export function createWorkflowManager(options: WorkflowManagerOptions): Workflow
     return triggers.updateDelivery({ ...replayed.delivery, attempts: delivery.attempts + 1 });
   }
 
+  /* ------------------------------------------------------ schedules (Step 76) */
+
+  function scheduleStoreOrThrow(): WorkflowScheduleStore {
+    if (schedules === null) {
+      throw new WorkflowError(
+        'WORKFLOW_SCHEDULE_UNAVAILABLE',
+        'Scheduling is not configured in this deployment.',
+      );
+    }
+    return schedules;
+  }
+
+  /** Validate everything a schedule carries, once, so create and edit agree. */
+  function scheduleDraft(
+    raw: ScheduleDraftInput,
+    nowIsoValue: string,
+  ): {
+    name: string;
+    description: string;
+    rule: ScheduleRule;
+    timeZone: string;
+    startsAt: string | null;
+    endsAt: string | null;
+    retry: ScheduleRetryPolicy;
+  } {
+    const name = validateWorkflowText(raw.name, 'Schedule name', SCHEDULE_LIMITS.maxNameLength);
+    const description =
+      raw.description === undefined || raw.description === null
+        ? ''
+        : validateWorkflowText(raw.description, 'Schedule description', 200);
+    const timeZone = raw.timeZone;
+    if (typeof timeZone !== 'string' || !isValidTimeZone(timeZone)) {
+      throw new WorkflowError(
+        'WORKFLOW_SCHEDULE_INVALID',
+        `"${String(timeZone)}" is not a timezone this server knows. Use an IANA name such as Europe/London.`,
+      );
+    }
+    const rule: ScheduleRule =
+      raw.rule.kind === 'once'
+        ? { kind: 'once', at: parseInstant(raw.rule.at, 'The run time') }
+        : { kind: 'cron', expression: parseCron(raw.rule.expression).source };
+    if (rule.kind === 'once' && Date.parse(rule.at) <= Date.parse(nowIsoValue)) {
+      throw new WorkflowError(
+        'WORKFLOW_SCHEDULE_INVALID',
+        'A one-time schedule must be set in the future.',
+      );
+    }
+    const startsAt =
+      raw.startsAt === undefined || raw.startsAt === null
+        ? null
+        : parseInstant(raw.startsAt, 'The start date');
+    const endsAt =
+      raw.endsAt === undefined || raw.endsAt === null
+        ? null
+        : parseInstant(raw.endsAt, 'The end date');
+    if (startsAt !== null && endsAt !== null && Date.parse(endsAt) <= Date.parse(startsAt)) {
+      throw new WorkflowError(
+        'WORKFLOW_SCHEDULE_INVALID',
+        'The end date must be after the start date.',
+      );
+    }
+    const retry: ScheduleRetryPolicy = {
+      maxAttempts: raw.retry?.maxAttempts ?? DEFAULT_RETRY_POLICY.maxAttempts,
+      backoffMs: raw.retry?.backoffMs ?? DEFAULT_RETRY_POLICY.backoffMs,
+    };
+    if (
+      !Number.isInteger(retry.maxAttempts) ||
+      retry.maxAttempts < 1 ||
+      retry.maxAttempts > SCHEDULE_LIMITS.maxAttempts
+    ) {
+      throw new WorkflowError(
+        'WORKFLOW_SCHEDULE_INVALID',
+        `Attempts must be a whole number from 1 to ${SCHEDULE_LIMITS.maxAttempts}.`,
+      );
+    }
+    if (
+      !Number.isInteger(retry.backoffMs) ||
+      retry.backoffMs < 1_000 ||
+      retry.backoffMs > 3_600_000
+    ) {
+      throw new WorkflowError(
+        'WORKFLOW_SCHEDULE_INVALID',
+        'The retry delay must be between 1 second and 1 hour.',
+      );
+    }
+    // A rule that can never produce an occurrence is not a schedule.
+    if (
+      nextOccurrence({ rule, timeZone, startsAt, endsAt }, nowIsoValue) === null &&
+      rule.kind === 'cron'
+    ) {
+      throw new WorkflowError(
+        'WORKFLOW_SCHEDULE_INVALID',
+        'That schedule has no next run inside its dates, so it would never fire.',
+      );
+    }
+    return { name, description, rule, timeZone, startsAt, endsAt, retry };
+  }
+
+  async function createSchedule(input: {
+    readonly callerProof: unknown;
+    readonly workflowId: string;
+    readonly schedule: ScheduleDraftInput;
+  }): Promise<WorkflowSchedule> {
+    const owner = await actor(input.callerProof);
+    const workflow = await ownedWorkflow(owner, input.workflowId);
+    const store_ = scheduleStoreOrThrow();
+    // Validation is not bypassed: the stored definition is re-checked against the
+    // registry as it is now, so a broken workflow cannot be scheduled.
+    validateDefinition(workflow.definition, actions);
+    if (workflow.status !== 'active') {
+      throw new WorkflowError(
+        'WORKFLOW_NOT_ACTIVE',
+        `This workflow is ${workflow.status}, so it cannot be scheduled. Activate it first.`,
+        { status: workflow.status },
+      );
+    }
+    const at = nowIso();
+    const draft = scheduleDraft(input.schedule, at);
+    const schedule: WorkflowSchedule = {
+      id: newId('sch'),
+      workflowId: workflow.id,
+      workflowRevision: workflow.revision,
+      ownerRef: owner,
+      projectId: workflow.projectId,
+      name: draft.name,
+      description: draft.description,
+      timeZone: draft.timeZone,
+      rule: draft.rule,
+      status: 'active',
+      startsAt: draft.startsAt,
+      endsAt: draft.endsAt,
+      revision: 1,
+      createdBy: owner,
+      createdAt: at,
+      updatedAt: at,
+      nextRunAt: nextOccurrence(draft, at),
+      lastRunAt: null,
+      retry: draft.retry,
+      lastError: null,
+    };
+    const saved = await store_.insert(schedule);
+    await store_.audit({
+      id: newId('schaudit'),
+      scheduleId: saved.id,
+      workflowId: saved.workflowId,
+      ownerRef: owner,
+      kind: 'created',
+      detail: { rule: saved.rule, timeZone: saved.timeZone, nextRunAt: saved.nextRunAt },
+      occurredAt: at,
+    });
+    return saved;
+  }
+
+  async function listSchedules(input: {
+    readonly callerProof: unknown;
+    readonly workflowId?: string | null;
+  }): Promise<readonly WorkflowSchedule[]> {
+    const owner = await actor(input.callerProof);
+    const store_ = scheduleStoreOrThrow();
+    if (input.workflowId !== undefined && input.workflowId !== null) {
+      await ownedWorkflow(owner, input.workflowId);
+    }
+    return store_.list(owner, { workflowId: input.workflowId ?? null });
+  }
+
+  async function getSchedule(input: {
+    readonly callerProof: unknown;
+    readonly scheduleId: string;
+  }): Promise<WorkflowSchedule> {
+    const owner = await actor(input.callerProof);
+    const store_ = scheduleStoreOrThrow();
+    const found = await store_.get(owner, input.scheduleId);
+    if (found === null) {
+      throw new WorkflowError('WORKFLOW_SCHEDULE_NOT_FOUND', 'That schedule does not exist.');
+    }
+    return found;
+  }
+
+  async function updateSchedule(input: {
+    readonly callerProof: unknown;
+    readonly scheduleId: string;
+    readonly expectedRevision: number;
+    readonly schedule: ScheduleDraftInput;
+    /** Adopt the workflow's current revision, after the owner has reviewed it. */
+    readonly repinWorkflow?: boolean;
+  }): Promise<WorkflowSchedule> {
+    const owner = await actor(input.callerProof);
+    const store_ = scheduleStoreOrThrow();
+    const current = await store_.get(owner, input.scheduleId);
+    if (current === null) {
+      throw new WorkflowError('WORKFLOW_SCHEDULE_NOT_FOUND', 'That schedule does not exist.');
+    }
+    const workflow = await ownedWorkflow(owner, current.workflowId);
+    const at = nowIso();
+    const draft = scheduleDraft(input.schedule, at);
+    const pinned = input.repinWorkflow === true ? workflow.revision : current.workflowRevision;
+    const status: ScheduleStatus = current.status === 'cancelled' ? 'paused' : current.status;
+    const next: WorkflowSchedule = {
+      ...current,
+      name: draft.name,
+      description: draft.description,
+      timeZone: draft.timeZone,
+      rule: draft.rule,
+      startsAt: draft.startsAt,
+      endsAt: draft.endsAt,
+      retry: draft.retry,
+      workflowRevision: pinned,
+      status: status === 'completed' ? 'active' : status,
+      updatedAt: at,
+      nextRunAt: nextOccurrence(draft, at),
+      lastError: input.repinWorkflow === true ? null : current.lastError,
+    };
+    const saved = await store_.update(next, input.expectedRevision);
+    await store_.audit({
+      id: newId('schaudit'),
+      scheduleId: saved.id,
+      workflowId: saved.workflowId,
+      ownerRef: owner,
+      kind: 'updated',
+      detail: {
+        rule: saved.rule,
+        timeZone: saved.timeZone,
+        nextRunAt: saved.nextRunAt,
+        workflowRevision: saved.workflowRevision,
+        repinned: input.repinWorkflow === true,
+      },
+      occurredAt: at,
+    });
+    return saved;
+  }
+
+  async function setScheduleStatus(input: {
+    readonly callerProof: unknown;
+    readonly scheduleId: string;
+    readonly expectedRevision: number;
+    readonly transition: 'pause' | 'resume' | 'cancel';
+  }): Promise<WorkflowSchedule> {
+    const owner = await actor(input.callerProof);
+    const store_ = scheduleStoreOrThrow();
+    const current = await store_.get(owner, input.scheduleId);
+    if (current === null) {
+      throw new WorkflowError('WORKFLOW_SCHEDULE_NOT_FOUND', 'That schedule does not exist.');
+    }
+    if (input.transition === 'cancel' && current.status === 'cancelled') {
+      throw new WorkflowError('WORKFLOW_SCHEDULE_INVALID', 'That schedule is already cancelled.');
+    }
+    const at = nowIso();
+    const status: ScheduleStatus =
+      input.transition === 'cancel'
+        ? 'cancelled'
+        : input.transition === 'pause'
+          ? 'paused'
+          : 'active';
+    const next: WorkflowSchedule = {
+      ...current,
+      status,
+      updatedAt: at,
+      nextRunAt:
+        status === 'active'
+          ? nextOccurrence(current, at)
+          : status === 'cancelled'
+            ? null
+            : current.nextRunAt,
+      lastError: status === 'active' ? null : current.lastError,
+    };
+    const saved = await store_.update(next, input.expectedRevision);
+    await store_.audit({
+      id: newId('schaudit'),
+      scheduleId: saved.id,
+      workflowId: saved.workflowId,
+      ownerRef: owner,
+      kind:
+        input.transition === 'cancel' ? 'cancelled' : status === 'active' ? 'resumed' : 'paused',
+      detail: { nextRunAt: saved.nextRunAt },
+      occurredAt: at,
+    });
+    return saved;
+  }
+
+  async function listScheduleOccurrences(input: {
+    readonly callerProof: unknown;
+    readonly scheduleId: string;
+    readonly limit?: number;
+  }): Promise<readonly ScheduleOccurrence[]> {
+    const owner = await actor(input.callerProof);
+    const store_ = scheduleStoreOrThrow();
+    await getSchedule({ callerProof: input.callerProof, scheduleId: input.scheduleId });
+    return store_.listOccurrences(
+      owner,
+      input.scheduleId,
+      Math.min(input.limit ?? 20, SCHEDULE_LIMITS.maxOccurrences),
+    );
+  }
+
+  async function listScheduleAudit(input: {
+    readonly callerProof: unknown;
+    readonly scheduleId: string;
+    readonly limit?: number;
+  }): Promise<readonly ScheduleAuditRecord[]> {
+    const owner = await actor(input.callerProof);
+    const store_ = scheduleStoreOrThrow();
+    await getSchedule({ callerProof: input.callerProof, scheduleId: input.scheduleId });
+    return store_.listAudit(owner, input.scheduleId, Math.min(input.limit ?? 50, 200));
+  }
+
+  /**
+   * Run one occurrence whose lease this worker holds.
+   *
+   * The workflow is read again here, not trusted from the schedule, because the
+   * pin is the whole point: a schedule runs the revision it was armed against, and
+   * if that is no longer the workflow it stops and says why instead of quietly
+   * running something the owner never agreed to.
+   */
+  async function executeOccurrence(
+    claimed: ScheduleOccurrence,
+    workerId: string,
+  ): Promise<ScheduleOccurrence> {
+    const store_ = scheduleStoreOrThrow();
+    const schedule = await store_.getById(claimed.scheduleId);
+    if (schedule === null) {
+      return store_.finish(claimed.id, claimed.revision, {
+        status: 'skipped',
+        errorCode: 'WORKFLOW_SCHEDULE_NOT_FOUND',
+        errorMessage: 'The schedule was removed before this occurrence ran.',
+        finishedAt: nowIso(),
+        claimOwner: null,
+        leaseExpiresAt: null,
+      });
+    }
+    const running = await store_.finish(claimed.id, claimed.revision, {
+      status: 'running',
+      startedAt: nowIso(),
+      claimOwner: workerId,
+    });
+    const workflow = await store.get(schedule.workflowId);
+    const skip = async (code: string, message: string): Promise<ScheduleOccurrence> => {
+      const done = await store_.finish(running.id, running.revision, {
+        status: 'skipped',
+        errorCode: code,
+        errorMessage: message,
+        finishedAt: nowIso(),
+        claimOwner: null,
+        leaseExpiresAt: null,
+      });
+      await store_.audit({
+        id: newId('schaudit'),
+        scheduleId: schedule.id,
+        workflowId: schedule.workflowId,
+        ownerRef: schedule.ownerRef,
+        kind: 'skipped',
+        detail: { occurrenceAt: done.occurrenceAt, code },
+        occurredAt: done.finishedAt ?? nowIso(),
+      });
+      return done;
+    };
+    if (workflow === null) {
+      return skip(
+        'WORKFLOW_NOT_FOUND',
+        'The workflow this schedule runs no longer exists, so nothing was started.',
+      );
+    }
+    if (workflow.revision !== schedule.workflowRevision) {
+      return skip(
+        'WORKFLOW_REVISION_CHANGED',
+        `This schedule was armed against revision ${schedule.workflowRevision}, but the workflow is now revision ${workflow.revision}. Review the change and re-confirm the schedule.`,
+      );
+    }
+    if (workflow.status !== 'active') {
+      return skip(
+        'WORKFLOW_NOT_ACTIVE',
+        `The workflow is ${workflow.status}, so this occurrence was not started.`,
+      );
+    }
+    try {
+      const run = await startRun(schedule.ownerRef, workflow, {
+        // The occurrence is the idempotency identity: a recovery or a second
+        // worker cannot turn one occurrence into two billable runs. A *retry* is a
+        // new attempt, so it derives its own key from the same occurrence: attempt
+        // two is one run, however many workers try it.
+        key:
+          claimed.attempt === 1
+            ? claimed.idempotencyKey
+            : `${claimed.idempotencyKey}:attempt:${claimed.attempt}`,
+        attempt: 1,
+        retryOf: null,
+        input: {},
+        actor: `schedule:${schedule.id}`,
+      });
+      // A run that starts and then fails is not a success for the schedule: the
+      // occurrence says what happened, and the retry policy applies to it.
+      if (run.status === 'failed' || run.status === 'cancelled') {
+        return settleFailure(
+          running,
+          schedule,
+          run.id,
+          run.error?.code ?? 'WORKFLOW_RUN_FAILED',
+          run.error?.message ?? 'The run did not complete.',
+        );
+      }
+      const done = await store_.finish(running.id, running.revision, {
+        status: 'succeeded',
+        runId: run.id,
+        errorCode: null,
+        errorMessage: null,
+        finishedAt: nowIso(),
+        claimOwner: null,
+        leaseExpiresAt: null,
+      });
+      await advance(schedule, done, 'succeeded', null);
+      return done;
+    } catch (error) {
+      const code = error instanceof WorkflowError ? error.code : 'WORKFLOW_SCHEDULE_INVALID';
+      const message =
+        error instanceof WorkflowError ? error.message : 'The run could not be started.';
+      return settleFailure(running, schedule, null, code, message);
+    }
+  }
+
+  /** Record a failed attempt, and say whether another one is coming. */
+  async function settleFailure(
+    running: ScheduleOccurrence,
+    schedule: WorkflowSchedule,
+    runId: string | null,
+    code: string,
+    message: string,
+  ): Promise<ScheduleOccurrence> {
+    const store_ = scheduleStoreOrThrow();
+    const exhausted = running.attempt >= schedule.retry.maxAttempts;
+    const retryAt = new Date(
+      Date.parse(nowIso()) + schedule.retry.backoffMs * 2 ** (running.attempt - 1),
+    ).toISOString();
+    const done = await store_.finish(running.id, running.revision, {
+      status: exhausted ? 'exhausted' : 'failed',
+      runId: runId ?? running.runId,
+      errorCode: code,
+      errorMessage: redactedMessage(message),
+      finishedAt: exhausted ? nowIso() : null,
+      nextRetryAt: exhausted ? null : retryAt,
+      claimOwner: null,
+      leaseExpiresAt: null,
+    });
+    await advance(schedule, done, exhausted ? 'exhausted' : 'failed', redactedMessage(message));
+    return done;
+  }
+
+  /** Move the schedule's own clock on, and settle a one-time schedule. */
+  async function advance(
+    schedule: WorkflowSchedule,
+    occurrence: ScheduleOccurrence,
+    kind: 'succeeded' | 'failed' | 'exhausted',
+    message: string | null,
+  ): Promise<void> {
+    const store_ = scheduleStoreOrThrow();
+    const finished = kind === 'succeeded';
+    const next: WorkflowSchedule = {
+      ...schedule,
+      lastRunAt: finished ? occurrence.occurrenceAt : schedule.lastRunAt,
+      nextRunAt:
+        finished && schedule.rule.kind === 'once'
+          ? null
+          : nextOccurrence(
+              {
+                rule: schedule.rule,
+                timeZone: schedule.timeZone,
+                startsAt: schedule.startsAt,
+                endsAt: schedule.endsAt,
+              },
+              nowIso(),
+            ),
+      status:
+        finished && schedule.rule.kind === 'once'
+          ? 'completed'
+          : kind === 'exhausted'
+            ? 'paused'
+            : schedule.status,
+      lastError: finished ? null : message,
+      updatedAt: nowIso(),
+    };
+    try {
+      await store_.update(next, schedule.revision);
+    } catch {
+      // Another worker moved the schedule on first. Its record wins; the
+      // occurrence already says what this attempt did.
+      return;
+    }
+    await store_.audit({
+      id: newId('schaudit'),
+      scheduleId: schedule.id,
+      workflowId: schedule.workflowId,
+      ownerRef: schedule.ownerRef,
+      kind,
+      detail: { occurrenceAt: occurrence.occurrenceAt, attempt: occurrence.attempt },
+      occurredAt: nowIso(),
+    });
+  }
+
+  /**
+   * One pass of the scheduler. Internal: it is not acting for one owner, and it
+   * takes no caller proof, so it is only reachable from the worker and from an
+   * operator-gated route.
+   *
+   * Three jobs, in this order, because the order is what keeps the records honest:
+   * leases abandoned by a dead worker are recovered first, then occurrences whose
+   * retry is due, then schedules whose next run has arrived.
+   */
+  async function tickSchedules(input: {
+    readonly workerId: string;
+    readonly limit?: number;
+  }): Promise<{
+    readonly recovered: number;
+    readonly retried: number;
+    readonly started: number;
+    readonly skipped: number;
+    readonly failed: number;
+  }> {
+    const store_ = scheduleStoreOrThrow();
+    const limit = Math.min(input.limit ?? 20, 100);
+    const at = nowIso();
+    let recovered = 0;
+    let retried = 0;
+    let started = 0;
+    let skipped = 0;
+    let failed = 0;
+
+    const tally = (occurrence: ScheduleOccurrence): void => {
+      if (occurrence.status === 'succeeded') started += 1;
+      else if (occurrence.status === 'skipped') skipped += 1;
+      else failed += 1;
+    };
+
+    for (const abandoned of await store_.expiredLeases(at, limit)) {
+      const schedule = await store_.getById(abandoned.scheduleId);
+      if (schedule === null) continue;
+      if (abandoned.attempt >= schedule.retry.maxAttempts) {
+        await store_.finish(abandoned.id, abandoned.revision, {
+          status: 'exhausted',
+          errorCode: 'WORKFLOW_SCHEDULE_LEASE_EXPIRED',
+          errorMessage: 'Every attempt was abandoned before it finished.',
+          finishedAt: at,
+          claimOwner: null,
+          leaseExpiresAt: null,
+        });
+        failed += 1;
+        continue;
+      }
+      const retaken = await store_.finish(abandoned.id, abandoned.revision, {
+        status: 'claimed',
+        attempt: abandoned.attempt + 1,
+        claimOwner: input.workerId,
+        leaseExpiresAt: new Date(Date.parse(at) + SCHEDULE_LIMITS.leaseMs).toISOString(),
+        claimedAt: at,
+      });
+      recovered += 1;
+      tally(await executeOccurrence(retaken, input.workerId));
+    }
+
+    for (const due of await store_.retryDue(at, limit)) {
+      const schedule = await store_.getById(due.scheduleId);
+      if (schedule === null) continue;
+      if (due.attempt >= schedule.retry.maxAttempts) {
+        await store_.finish(due.id, due.revision, {
+          status: 'exhausted',
+          finishedAt: at,
+          nextRetryAt: null,
+        });
+        failed += 1;
+        continue;
+      }
+      const again = await store_.finish(due.id, due.revision, {
+        status: 'claimed',
+        attempt: due.attempt + 1,
+        claimOwner: input.workerId,
+        leaseExpiresAt: new Date(Date.parse(at) + SCHEDULE_LIMITS.leaseMs).toISOString(),
+        claimedAt: at,
+        nextRetryAt: null,
+      });
+      retried += 1;
+      tally(await executeOccurrence(again, input.workerId));
+    }
+
+    for (const schedule of await store_.due(at, limit)) {
+      if (schedule.nextRunAt === null) continue;
+      const claim = await store_.claim({
+        scheduleId: schedule.id,
+        ownerRef: schedule.ownerRef,
+        occurrenceAt: schedule.nextRunAt,
+        idempotencyKey: occurrenceKey(schedule.id, schedule.nextRunAt),
+        workerId: input.workerId,
+        nowIso: at,
+        leaseMs: SCHEDULE_LIMITS.leaseMs,
+        maxAttempts: schedule.retry.maxAttempts,
+      });
+      if (!claim.claimed || claim.occurrence === null) {
+        // Someone else has it, or it is settled. Either way this pass is done with it.
+        skipped += 1;
+        continue;
+      }
+      tally(await executeOccurrence(claim.occurrence, input.workerId));
+    }
+
+    return { recovered, retried, started, skipped, failed };
+  }
+
+  /** Operator view of the queue: what the worker would pick up right now. */
+  async function dueSchedules(input: { readonly limit?: number }): Promise<{
+    readonly due: readonly WorkflowSchedule[];
+    readonly retries: readonly ScheduleOccurrence[];
+    readonly abandoned: readonly ScheduleOccurrence[];
+  }> {
+    const store_ = scheduleStoreOrThrow();
+    const limit = Math.min(input.limit ?? 20, 100);
+    const at = nowIso();
+    return {
+      due: await store_.due(at, limit),
+      retries: await store_.retryDue(at, limit),
+      abandoned: await store_.expiredLeases(at, limit),
+    };
+  }
+
   /* ---------------------------------------------------- version history (Step 74) */
 
   /**
@@ -1895,6 +2584,15 @@ export function createWorkflowManager(options: WorkflowManagerOptions): Workflow
     listDeliveries,
     retryDelivery,
     ingestEvent,
+    createSchedule,
+    listSchedules,
+    getSchedule,
+    updateSchedule,
+    setScheduleStatus,
+    listScheduleOccurrences,
+    listScheduleAudit,
+    tickSchedules,
+    dueSchedules,
     async reconcileForTest(runId: string) {
       const run = await store.getRun(runId);
       if (run !== null) await reconcile(run);

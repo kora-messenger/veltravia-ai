@@ -31,6 +31,7 @@ import { PostgresSharingStore } from './repositories/sharing.js';
 import { PostgresEmbedStore } from './repositories/embeds.js';
 import { PostgresWorkflowStore } from './repositories/workflows.js';
 import { PostgresWorkflowTriggerStore } from './repositories/workflow-triggers.js';
+import { PostgresWorkflowScheduleStore } from './repositories/workflow-schedules.js';
 import { PostgresWorkflowVersionStore } from './repositories/workflow-versions.js';
 import { PostgresAccessRequestStore } from './repositories/access-requests.js';
 import {
@@ -216,6 +217,7 @@ export interface PostgresStores {
   readonly workflows: PostgresWorkflowStore;
   readonly workflowVersions: PostgresWorkflowVersionStore;
   readonly workflowTriggers: PostgresWorkflowTriggerStore;
+  readonly workflowSchedules: PostgresWorkflowScheduleStore;
 }
 
 export function createPostgresStores(database: Database): PostgresStores {
@@ -267,6 +269,7 @@ export function createPostgresStores(database: Database): PostgresStores {
     workflows: new PostgresWorkflowStore(database),
     workflowVersions: new PostgresWorkflowVersionStore(database),
     workflowTriggers: new PostgresWorkflowTriggerStore(database),
+    workflowSchedules: new PostgresWorkflowScheduleStore(database),
   };
 }
 

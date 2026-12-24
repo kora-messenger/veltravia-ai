@@ -38,6 +38,7 @@ import { getWorkflowCapabilities } from '../api/workflows';
 import { Button } from '../components/ui/Button';
 import { Spinner } from '../components/ui/Spinner';
 import { WorkflowEventsPanel } from './WorkflowEventsPanel';
+import { WorkflowSchedulesPanel } from './WorkflowSchedulesPanel';
 import { WorkflowVersionsPanel } from './WorkflowVersionsPanel';
 import './workflow-builder.css';
 
@@ -735,6 +736,15 @@ export function WorkflowBuilderPage({
         {workflowId === null ? null : (
           <WorkflowEventsPanel
             workflowId={workflowId}
+            writesEnabled={identityAvailable === true}
+            {...(fetchImpl === undefined ? {} : { fetchImpl })}
+          />
+        )}
+
+        {workflowId === null ? null : (
+          <WorkflowSchedulesPanel
+            workflowId={workflowId}
+            workflowRevision={workflow?.revision ?? 1}
             writesEnabled={identityAvailable === true}
             {...(fetchImpl === undefined ? {} : { fetchImpl })}
           />

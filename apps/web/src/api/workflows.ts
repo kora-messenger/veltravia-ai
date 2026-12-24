@@ -602,3 +602,134 @@ export async function removeWorkflowTrigger(
     { ...options, method: 'DELETE' },
   );
 }
+
+/* --------------------------------------------------- schedules (Step 76) */
+
+export interface WorkflowScheduleRecord {
+  readonly id: string;
+  readonly workflowId: string;
+  readonly workflowRevision: number;
+  readonly projectId: string;
+  readonly name: string;
+  readonly description: string;
+  readonly timeZone: string;
+  readonly rule:
+    | { readonly kind: 'once'; readonly at: string }
+    | { readonly kind: 'cron'; readonly expression: string };
+  readonly status: 'active' | 'paused' | 'completed' | 'cancelled';
+  readonly startsAt: string | null;
+  readonly endsAt: string | null;
+  readonly nextRunAt: string | null;
+  readonly lastRunAt: string | null;
+  readonly retry: { readonly maxAttempts: number; readonly backoffMs: number };
+  readonly lastError: string | null;
+  readonly revision: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ScheduleOccurrenceRecord {
+  readonly id: string;
+  readonly scheduleId: string;
+  readonly occurrenceAt: string;
+  readonly status: 'claimed' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'exhausted';
+  readonly attempt: number;
+  readonly runId: string | null;
+  readonly errorCode: string | null;
+  readonly errorMessage: string | null;
+  readonly nextRetryAt: string | null;
+  readonly finishedAt: string | null;
+}
+
+export interface ScheduleDraft {
+  readonly name: string;
+  readonly description?: string | null;
+  readonly rule:
+    | { readonly kind: 'once'; readonly at: string }
+    | { readonly kind: 'cron'; readonly expression: string };
+  readonly timeZone: string;
+  readonly startsAt?: string | null;
+  readonly endsAt?: string | null;
+  readonly retry?: { readonly maxAttempts?: number; readonly backoffMs?: number };
+}
+
+export async function listSchedules(
+  options: { fetchImpl?: typeof fetch; workflowId?: string | null } = {},
+): Promise<readonly WorkflowScheduleRecord[]> {
+  const path =
+    options.workflowId === undefined || options.workflowId === null
+      ? '/api/schedules'
+      : `/api/workflows/${encodeURIComponent(options.workflowId)}/schedules`;
+  const raw = await apiRequest<unknown>(path, options);
+  const schedules = isRecord(raw) ? raw.schedules : null;
+  if (!Array.isArray(schedules)) {
+    throw new Error('The schedule API returned a list this build cannot read.');
+  }
+  return schedules as readonly WorkflowScheduleRecord[];
+}
+
+export async function createSchedule(
+  workflowId: string,
+  schedule: ScheduleDraft,
+  options: { fetchImpl?: typeof fetch } = {},
+): Promise<WorkflowScheduleRecord> {
+  const raw = await apiRequest<unknown>(
+    `/api/workflows/${encodeURIComponent(workflowId)}/schedules`,
+    { ...options, method: 'POST', body: { schedule } },
+  );
+  return readSchedule(raw);
+}
+
+export async function updateSchedule(
+  scheduleId: string,
+  expectedRevision: number,
+  schedule: ScheduleDraft,
+  options: { fetchImpl?: typeof fetch; repinWorkflow?: boolean } = {},
+): Promise<WorkflowScheduleRecord> {
+  const raw = await apiRequest<unknown>(`/api/schedules/${encodeURIComponent(scheduleId)}`, {
+    ...options,
+    method: 'PATCH',
+    body: {
+      expectedRevision,
+      schedule,
+      ...(options.repinWorkflow === true ? { repinWorkflow: true } : {}),
+    },
+  });
+  return readSchedule(raw);
+}
+
+export async function setScheduleStatus(
+  scheduleId: string,
+  expectedRevision: number,
+  transition: 'pause' | 'resume' | 'cancel',
+  options: { fetchImpl?: typeof fetch } = {},
+): Promise<WorkflowScheduleRecord> {
+  const raw = await apiRequest<unknown>(
+    `/api/schedules/${encodeURIComponent(scheduleId)}/${transition}`,
+    { ...options, method: 'POST', body: { expectedRevision } },
+  );
+  return readSchedule(raw);
+}
+
+export async function listScheduleOccurrences(
+  scheduleId: string,
+  options: { fetchImpl?: typeof fetch } = {},
+): Promise<readonly ScheduleOccurrenceRecord[]> {
+  const raw = await apiRequest<unknown>(
+    `/api/schedules/${encodeURIComponent(scheduleId)}/occurrences`,
+    options,
+  );
+  const occurrences = isRecord(raw) ? raw.occurrences : null;
+  if (!Array.isArray(occurrences)) {
+    throw new Error('The schedule API returned history this build cannot read.');
+  }
+  return occurrences as readonly ScheduleOccurrenceRecord[];
+}
+
+function readSchedule(raw: unknown): WorkflowScheduleRecord {
+  const schedule = isRecord(raw) ? raw.schedule : null;
+  if (!isRecord(schedule) || typeof schedule['id'] !== 'string') {
+    throw new Error('The schedule API returned a record this build cannot read.');
+  }
+  return schedule as unknown as WorkflowScheduleRecord;
+}

@@ -21,6 +21,8 @@ import {
   validateDefinition,
   WorkflowError,
   type BuilderGraph,
+  type ScheduleDraftInput,
+  type ScheduleRule,
   type WorkflowActionRegistry,
   type WorkflowErrorCode,
 } from '@veltravia/workflow-core';
@@ -209,9 +211,106 @@ function analyseBuilderPayload(
   return analyseGraph(fromDefinition(stored), registry);
 }
 
+/** Read the schedule body without trusting any of it. */
+function readScheduleDraft(raw: unknown): ScheduleDraftInput {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new WorkflowError(
+      'WORKFLOW_SCHEDULE_INVALID',
+      'A schedule must be an object with a name, a rule and a timezone.',
+    );
+  }
+  const source = raw as Record<string, unknown>;
+  const rule = source['rule'];
+  if (typeof rule !== 'object' || rule === null || Array.isArray(rule)) {
+    throw new WorkflowError('WORKFLOW_SCHEDULE_INVALID', 'A schedule needs a rule.');
+  }
+  const ruleSource = rule as Record<string, unknown>;
+  const kind = ruleSource['kind'];
+  const parsedRule: ScheduleRule =
+    kind === 'once'
+      ? { kind: 'once', at: String(ruleSource['at'] ?? '') }
+      : kind === 'cron'
+        ? { kind: 'cron', expression: String(ruleSource['expression'] ?? '') }
+        : (() => {
+            throw new WorkflowError(
+              'WORKFLOW_SCHEDULE_INVALID',
+              'A rule is either {"kind":"once"} or {"kind":"cron"}.',
+            );
+          })();
+  const retry = source['retry'];
+  return {
+    name: typeof source['name'] === 'string' ? source['name'] : '',
+    description: typeof source['description'] === 'string' ? source['description'] : null,
+    rule: parsedRule,
+    timeZone: typeof source['timeZone'] === 'string' ? source['timeZone'] : '',
+    startsAt: typeof source['startsAt'] === 'string' ? source['startsAt'] : null,
+    endsAt: typeof source['endsAt'] === 'string' ? source['endsAt'] : null,
+    ...(typeof retry === 'object' && retry !== null && !Array.isArray(retry)
+      ? {
+          retry: {
+            ...(typeof (retry as Record<string, unknown>)['maxAttempts'] === 'number'
+              ? { maxAttempts: (retry as Record<string, unknown>)['maxAttempts'] as number }
+              : {}),
+            ...(typeof (retry as Record<string, unknown>)['backoffMs'] === 'number'
+              ? { backoffMs: (retry as Record<string, unknown>)['backoffMs'] as number }
+              : {}),
+          },
+        }
+      : {}),
+  };
+}
+
+function readRevision(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1) {
+    throw new WorkflowError(
+      'WORKFLOW_INVALID_REQUEST',
+      'Send the revision you are editing, so a stale screen cannot overwrite newer work.',
+    );
+  }
+  return raw;
+}
+
+/**
+ * The operator token, read the same way the wallet routes read it. With no token
+ * configured the door is shut rather than open.
+ */
+function operatorAllowed(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  expected: string | undefined,
+): boolean {
+  if (expected === undefined || expected.length === 0) {
+    reply.status(409).send({
+      error: {
+        code: 'WORKFLOW_SCHEDULE_UNAVAILABLE',
+        message: 'This deployment has no operator token, so the scheduler cannot be driven here.',
+      },
+    });
+    return false;
+  }
+  const authorization = request.headers.authorization ?? '';
+  const bearer = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+  const header = request.headers['x-veltravia-admin'];
+  const token =
+    bearer.length > 0
+      ? bearer
+      : typeof header === 'string'
+        ? header
+        : Array.isArray(header)
+          ? header[0]
+          : undefined;
+  if (token !== expected) {
+    reply.status(403).send({
+      error: { code: 'WORKFLOW_FORBIDDEN', message: 'That operator token is not valid.' },
+    });
+    return false;
+  }
+  return true;
+}
+
 export function registerWorkflowRoutes(
   app: FastifyInstance,
-  options: { readonly workflows: WorkflowService },
+  options: { readonly workflows: WorkflowService; readonly operatorToken?: string },
 ): void {
   const { manager, proofFor, registry } = options.workflows;
   const proof = (request: FastifyRequest) => proofFor(request);
@@ -484,6 +583,171 @@ export function registerWorkflowRoutes(
   );
 
   /* ------------------------------------------------- event triggers (Step 75) */
+
+  /* ------------------------------------------------------ schedules (Step 76) */
+
+  /** Every schedule route is owner-scoped, so identity is checked first. */
+  app.get<{ Params: { workflowId: string } }>(
+    '/api/workflows/:workflowId/schedules',
+    async (request, reply) => {
+      const wait = readLimiter.take('workflow:schedules');
+      if (wait > 0) return tooMany(reply, wait);
+      try {
+        const schedules = await manager.listSchedules({
+          callerProof: proof(request),
+          workflowId: request.params.workflowId,
+        });
+        return reply.send({ schedules });
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.post<{ Params: { workflowId: string }; Body: { schedule?: unknown } }>(
+    '/api/workflows/:workflowId/schedules',
+    async (request, reply) => {
+      const wait = writeLimiter.take('workflow:schedules:create');
+      if (wait > 0) return tooMany(reply, wait);
+      try {
+        const schedule = await manager.createSchedule({
+          callerProof: proof(request),
+          workflowId: request.params.workflowId,
+          schedule: readScheduleDraft(request.body?.schedule),
+        });
+        return reply.status(201).send({ schedule });
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.get('/api/schedules', async (request, reply) => {
+    const wait = readLimiter.take('workflow:schedules:list');
+    if (wait > 0) return tooMany(reply, wait);
+    try {
+      return reply.send({
+        schedules: await manager.listSchedules({ callerProof: proof(request) }),
+      });
+    } catch (error) {
+      return failure(reply, error);
+    }
+  });
+
+  app.get<{ Params: { scheduleId: string } }>(
+    '/api/schedules/:scheduleId',
+    async (request, reply) => {
+      try {
+        return reply.send({
+          schedule: await manager.getSchedule({
+            callerProof: proof(request),
+            scheduleId: request.params.scheduleId,
+          }),
+        });
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.patch<{
+    Params: { scheduleId: string };
+    Body: { expectedRevision?: unknown; schedule?: unknown; repinWorkflow?: unknown };
+  }>('/api/schedules/:scheduleId', async (request, reply) => {
+    const wait = writeLimiter.take('workflow:schedules:update');
+    if (wait > 0) return tooMany(reply, wait);
+    try {
+      const schedule = await manager.updateSchedule({
+        callerProof: proof(request),
+        scheduleId: request.params.scheduleId,
+        expectedRevision: readRevision(request.body?.expectedRevision),
+        schedule: readScheduleDraft(request.body?.schedule),
+        repinWorkflow: request.body?.repinWorkflow === true,
+      });
+      return reply.send({ schedule });
+    } catch (error) {
+      return failure(reply, error);
+    }
+  });
+
+  for (const transition of ['pause', 'resume', 'cancel'] as const) {
+    app.post<{ Params: { scheduleId: string }; Body: { expectedRevision?: unknown } }>(
+      `/api/schedules/:scheduleId/${transition}`,
+      async (request, reply) => {
+        const wait = writeLimiter.take(`workflow:schedules:${transition}`);
+        if (wait > 0) return tooMany(reply, wait);
+        try {
+          const schedule = await manager.setScheduleStatus({
+            callerProof: proof(request),
+            scheduleId: request.params.scheduleId,
+            expectedRevision: readRevision(request.body?.expectedRevision),
+            transition,
+          });
+          return reply.send({ schedule });
+        } catch (error) {
+          return failure(reply, error);
+        }
+      },
+    );
+  }
+
+  app.get<{ Params: { scheduleId: string } }>(
+    '/api/schedules/:scheduleId/occurrences',
+    async (request, reply) => {
+      const wait = readLimiter.take('workflow:schedules:occurrences');
+      if (wait > 0) return tooMany(reply, wait);
+      try {
+        return reply.send({
+          occurrences: await manager.listScheduleOccurrences({
+            callerProof: proof(request),
+            scheduleId: request.params.scheduleId,
+          }),
+        });
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.get<{ Params: { scheduleId: string } }>(
+    '/api/schedules/:scheduleId/audit',
+    async (request, reply) => {
+      try {
+        return reply.send({
+          audit: await manager.listScheduleAudit({
+            callerProof: proof(request),
+            scheduleId: request.params.scheduleId,
+          }),
+        });
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  /**
+   * The scheduler's own door: operator-gated, never public. It takes no caller
+   * proof because it is not acting for one owner; it drains the queue that
+   * PostgreSQL holds, which is why the deployed site cannot reach it without the
+   * operator token.
+   */
+  app.post('/api/schedules/tick', async (request, reply) => {
+    if (!operatorAllowed(request, reply, options.operatorToken)) return reply;
+    try {
+      return reply.send(await manager.tickSchedules({ workerId: 'operator-tick' }));
+    } catch (error) {
+      return failure(reply, error);
+    }
+  });
+
+  app.get('/api/schedules/queue', async (request, reply) => {
+    if (!operatorAllowed(request, reply, options.operatorToken)) return reply;
+    try {
+      return reply.send(await manager.dueSchedules({}));
+    } catch (error) {
+      return failure(reply, error);
+    }
+  });
 
   app.get('/api/workflows/events', async (_request, reply) => {
     // The catalogue is a closed list of what this build can emit, with the fields

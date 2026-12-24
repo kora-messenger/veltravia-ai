@@ -1,0 +1,133 @@
+/* Scheduled tasks (Step 76). Tokens only, so it follows the design system. */
+.v-schedules {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.v-schedules__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.v-schedules__head h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+
+.v-schedules__state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-direction: column;
+  text-align: center;
+  padding: 24px 16px;
+}
+
+.v-schedules__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v-schedules__item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+.v-schedules__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.v-schedules__title h2 {
+  margin: 0 0 2px;
+  font-size: 15px;
+}
+
+.v-schedules__status {
+  font-size: 12px;
+  text-transform: capitalize;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--v-line, #ded9d3);
+}
+
+.v-schedules__status--active {
+  border-color: var(--v-ok, #2f7d4f);
+}
+
+.v-schedules__status--failed,
+.v-schedules__status--exhausted,
+.v-schedules__status--cancelled {
+  border-color: var(--v-danger, #a6342b);
+}
+
+.v-schedules__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px 14px;
+  margin: 0;
+}
+
+.v-schedules__facts dt {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+
+.v-schedules__facts dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+
+.v-schedules__error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--v-danger, #a6342b);
+}
+
+.v-schedules__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.v-schedules__history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.v-schedules__history li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .v-schedules {
+    padding: 12px;
+  }
+
+  .v-schedules__row {
+    flex-direction: column;
+  }
+}

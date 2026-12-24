@@ -28,6 +28,7 @@ import {
   type WorkflowTaskPort,
   type WorkflowVersionPort,
   type WorkflowTriggerStore,
+  type WorkflowScheduleStore,
 } from '@veltravia/workflow-core';
 
 import type { UsageService } from './usage-service.js';
@@ -57,6 +58,8 @@ export interface CreateWorkflowServiceOptions {
   readonly versions?: WorkflowVersionPort | null;
   /** Event triggers. Without one, no event can reach a workflow. */
   readonly triggers?: WorkflowTriggerStore | null;
+  /** Schedules. Without one, scheduling is closed. */
+  readonly schedules?: WorkflowScheduleStore | null;
   readonly identity?: WorkflowIdentityPort;
   readonly now?: () => Date;
   readonly newId?: (prefix: string) => string;
@@ -159,6 +162,7 @@ export function createWorkflowService(options: CreateWorkflowServiceOptions): Wo
     identity,
     versions: versionsPort,
     triggers: options.triggers === undefined ? null : options.triggers,
+    schedules: options.schedules === undefined ? null : options.schedules,
     tasks: options.tasks === null ? null : createTaskWorkflowPort(options.tasks),
     // The credit seam is the existing usage service, not a new ledger.
     metering:

@@ -80,6 +80,7 @@ export type RouteId =
   | 'access-requests'
   | 'workflows'
   | 'workflow-builder'
+  | 'schedules'
   | 'api-docs'
   | 'integrations'
   | 'files'
@@ -155,6 +156,9 @@ function routeForHash(hash: string): RouteState {
   }
   if (hash === '#/workflows') {
     return { id: 'workflows', title: 'Automations', projectId: null };
+  }
+  if (hash === '#/schedules') {
+    return { id: 'schedules', title: 'Scheduled tasks', projectId: null };
   }
   const newWorkflow = WORKFLOW_NEW_PATTERN.exec(hash);
   if (newWorkflow !== null) {

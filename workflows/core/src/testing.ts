@@ -16,6 +16,14 @@ import type {
 import { isActiveRunStatus } from './types.js';
 import type { WorkflowVersion, WorkflowVersionPort } from './versions.js';
 import type { EventDelivery, WorkflowTrigger, WorkflowTriggerStore } from './events.js';
+import type { WorkflowSchedule } from './schedules.js';
+import type {
+  ClaimRequest,
+  ClaimResult,
+  ScheduleAuditRecord,
+  ScheduleOccurrence,
+  WorkflowScheduleStore,
+} from './schedule-store.js';
 
 /**
  * In-memory version history (Step 74), for tests and for a deployment without a
@@ -335,5 +343,202 @@ export class MemoryWorkflowTriggerStore implements WorkflowTriggerStore {
       .filter((entry) => entry.workflowId === workflowId)
       .sort((left, right) => right.recordedAt.localeCompare(left.recordedAt))
       .slice(0, limit);
+  }
+}
+
+/**
+ * In-memory schedules (Step 76).
+ *
+ * It reproduces the two behaviours the durable store relies on, because the tests
+ * that matter are about them: a second claim for one occurrence is refused while a
+ * live lease is held, and an expired lease may be taken over.
+ */
+export class MemoryWorkflowScheduleStore implements WorkflowScheduleStore {
+  private readonly schedules = new Map<string, WorkflowSchedule>();
+  private readonly occurrences = new Map<string, ScheduleOccurrence>();
+  private readonly audits: ScheduleAuditRecord[] = [];
+  private counter = 0;
+
+  async insert(schedule: WorkflowSchedule): Promise<WorkflowSchedule> {
+    if (this.schedules.has(schedule.id)) {
+      throw new WorkflowError('WORKFLOW_SCHEDULE_INVALID', 'That schedule already exists.');
+    }
+    this.schedules.set(schedule.id, schedule);
+    return schedule;
+  }
+
+  async update(schedule: WorkflowSchedule, expectedRevision: number): Promise<WorkflowSchedule> {
+    const current = this.schedules.get(schedule.id);
+    if (current === undefined || current.revision !== expectedRevision) {
+      throw new WorkflowError(
+        'WORKFLOW_REVISION_CONFLICT',
+        'This schedule changed since you loaded it.',
+      );
+    }
+    const next = { ...schedule, revision: expectedRevision + 1 };
+    this.schedules.set(schedule.id, next);
+    return next;
+  }
+
+  async get(ownerRef: string, scheduleId: string): Promise<WorkflowSchedule | null> {
+    const found = this.schedules.get(scheduleId);
+    return found !== undefined && found.ownerRef === ownerRef ? found : null;
+  }
+
+  async getById(scheduleId: string): Promise<WorkflowSchedule | null> {
+    return this.schedules.get(scheduleId) ?? null;
+  }
+
+  async list(
+    ownerRef: string,
+    filter: { workflowId?: string | null; projectId?: string | null } = {},
+  ): Promise<readonly WorkflowSchedule[]> {
+    return [...this.schedules.values()]
+      .filter((schedule) => schedule.ownerRef === ownerRef)
+      .filter((schedule) => !filter.workflowId || schedule.workflowId === filter.workflowId)
+      .filter((schedule) => !filter.projectId || schedule.projectId === filter.projectId)
+      .sort((left, right) => left.name.localeCompare(right.name));
+  }
+
+  async due(nowIso: string, limit: number): Promise<readonly WorkflowSchedule[]> {
+    const now = Date.parse(nowIso);
+    return [...this.schedules.values()]
+      .filter((schedule) => schedule.status === 'active')
+      .filter((schedule) => schedule.nextRunAt !== null && Date.parse(schedule.nextRunAt) <= now)
+      .sort((left, right) => (left.nextRunAt ?? '').localeCompare(right.nextRunAt ?? ''))
+      .slice(0, limit);
+  }
+
+  async claim(request: ClaimRequest): Promise<ClaimResult> {
+    const existing = [...this.occurrences.values()].find(
+      (occurrence) =>
+        occurrence.scheduleId === request.scheduleId &&
+        occurrence.occurrenceAt === request.occurrenceAt,
+    );
+    const now = Date.parse(request.nowIso);
+    if (existing === undefined) {
+      const created: ScheduleOccurrence = {
+        id: `occ_${++this.counter}`,
+        scheduleId: request.scheduleId,
+        workflowId: '',
+        ownerRef: request.ownerRef,
+        projectId: '',
+        occurrenceAt: request.occurrenceAt,
+        idempotencyKey: request.idempotencyKey,
+        status: 'claimed',
+        attempt: 1,
+        claimOwner: request.workerId,
+        leaseExpiresAt: new Date(now + request.leaseMs).toISOString(),
+        runId: null,
+        errorCode: null,
+        errorMessage: null,
+        nextRetryAt: null,
+        claimedAt: request.nowIso,
+        startedAt: null,
+        finishedAt: null,
+        revision: 1,
+      };
+      this.occurrences.set(created.id, created);
+      return { claimed: true, occurrence: created, reason: 'ok' };
+    }
+    if (existing.status !== 'claimed' && existing.status !== 'running') {
+      return { claimed: false, occurrence: existing, reason: 'already-settled' };
+    }
+    const leaseLive = existing.leaseExpiresAt !== null && Date.parse(existing.leaseExpiresAt) > now;
+    if (leaseLive) {
+      return { claimed: false, occurrence: existing, reason: 'held-by-another-worker' };
+    }
+    if (existing.attempt >= request.maxAttempts) {
+      return { claimed: false, occurrence: existing, reason: 'attempts-exhausted' };
+    }
+    const taken: ScheduleOccurrence = {
+      ...existing,
+      attempt: existing.attempt + 1,
+      claimOwner: request.workerId,
+      leaseExpiresAt: new Date(now + request.leaseMs).toISOString(),
+      claimedAt: request.nowIso,
+      revision: existing.revision + 1,
+    };
+    this.occurrences.set(taken.id, taken);
+    return { claimed: true, occurrence: taken, reason: 'ok' };
+  }
+
+  async finish(
+    occurrenceId: string,
+    expectedRevision: number,
+    patch: Partial<ScheduleOccurrence>,
+  ): Promise<ScheduleOccurrence> {
+    const current = this.occurrences.get(occurrenceId);
+    if (current === undefined || current.revision !== expectedRevision) {
+      throw new WorkflowError(
+        'WORKFLOW_SCHEDULE_CLAIMED',
+        'This occurrence changed since it was claimed.',
+      );
+    }
+    const next = { ...current, ...patch, revision: expectedRevision + 1 };
+    this.occurrences.set(occurrenceId, next);
+    return next;
+  }
+
+  async listOccurrences(
+    ownerRef: string,
+    scheduleId: string,
+    limit: number,
+  ): Promise<readonly ScheduleOccurrence[]> {
+    return [...this.occurrences.values()]
+      .filter(
+        (occurrence) => occurrence.scheduleId === scheduleId && occurrence.ownerRef === ownerRef,
+      )
+      .sort((left, right) => right.occurrenceAt.localeCompare(left.occurrenceAt))
+      .slice(0, limit);
+  }
+
+  async expiredLeases(nowIso: string, limit: number): Promise<readonly ScheduleOccurrence[]> {
+    const now = Date.parse(nowIso);
+    return [...this.occurrences.values()]
+      .filter(
+        (occurrence) =>
+          (occurrence.status === 'claimed' || occurrence.status === 'running') &&
+          occurrence.leaseExpiresAt !== null &&
+          Date.parse(occurrence.leaseExpiresAt) <= now,
+      )
+      .slice(0, limit);
+  }
+
+  async retryDue(nowIso: string, limit: number): Promise<readonly ScheduleOccurrence[]> {
+    const now = Date.parse(nowIso);
+    return [...this.occurrences.values()]
+      .filter(
+        (occurrence) =>
+          occurrence.status === 'failed' &&
+          occurrence.nextRetryAt !== null &&
+          Date.parse(occurrence.nextRetryAt) <= now,
+      )
+      .slice(0, limit);
+  }
+
+  async audit(record: ScheduleAuditRecord): Promise<void> {
+    this.audits.push(record);
+  }
+
+  async listAudit(
+    ownerRef: string,
+    scheduleId: string,
+    limit: number,
+  ): Promise<readonly ScheduleAuditRecord[]> {
+    // Newest first, with insertion order breaking ties: two records written in the
+    // same millisecond still read back in a stable order.
+    return this.audits
+      .map((record, index) => ({ record, index }))
+      .filter(
+        (entry) => entry.record.ownerRef === ownerRef && entry.record.scheduleId === scheduleId,
+      )
+      .sort((left, right) =>
+        left.record.occurredAt === right.record.occurredAt
+          ? right.index - left.index
+          : right.record.occurredAt.localeCompare(left.record.occurredAt),
+      )
+      .slice(0, limit)
+      .map((entry) => entry.record);
   }
 }

@@ -359,6 +359,139 @@ Internal ingestion is `POST /api/workflows/events/ingest`, operator-gated with
 token is configured. It is not a product route: an event is produced inside the
 platform, so its owner comes from the thing that happened, never from a request.
 
+## Scheduled tasks (Step 76)
+
+A schedule says _when_ to run a workflow that already exists. It holds no copy of the
+definition, so it cannot run something the builder never validated: it names a
+workflow, a pinned revision, a rule and a timezone.
+
+### Supported schedules
+
+- **One time**: `{ kind: 'once', at: '<ISO instant>' }`, which must be in the future.
+- **Recurring**: `{ kind: 'cron', expression: '<five fields>' }`. Daily, weekly and
+  monthly are cron; there is no separate interval syntax, because a second way to say
+  "every 15 minutes" is a second thing to get wrong.
+- **Bounds**: `startsAt` (inclusive) and `endsAt` (exclusive) are optional, and an
+  end must be after its start.
+
+### Cron syntax
+
+Five fields: `minute hour day-of-month month day-of-week`. Each field accepts `*`,
+`a`, `a-b`, `*/n`, `a-b/n` and comma lists, with three-letter month and weekday names
+and Sunday as `0` or `7`. Refused on purpose: seconds (six fields), `@daily`-style
+macros, backwards ranges and out-of-range values. When both day-of-month and
+day-of-week are restricted, a day matches if **either** does, which is what cron does.
+
+### Timezones and daylight saving
+
+The IANA zone is stored with the schedule, and the local wall time is what is
+preserved: `0 2 * * *` in `Africa/Lagos` stays 02:00 local across a clock change.
+
+- A local time that **does not exist** (the spring-forward gap) is skipped: the
+  occurrence does not fire that day, and the next one fires normally.
+- A local time that **happens twice** (the autumn fold) fires **once, at the earlier
+  instant**. The second 01:30 is not a second run.
+- Changing a schedule's timezone re-computes its next run from the new zone. It does
+  not retroactively move occurrences already recorded.
+
+### Missed runs, catch-up and downtime
+
+`dueAt` returns a reason, not a bare boolean: `ok`, `paused`, `cancelled`,
+`completed`, `before-start`, `after-end` or `not-yet`. An occurrence is only started
+if it is due **now** or was missed by less than the grace window (one hour). A
+schedule that has never run does not backfill days of history: the worker starts from
+the last run, or from the grace window, so a long outage cannot produce an
+uncontrolled backlog of runs and charges. Anything older than the window is not
+executed; the record of what did happen is the occurrence table, and the audit says
+what was skipped and why.
+
+### Worker leases and restart recovery
+
+PostgreSQL is authoritative; the worker is a loop over it. Each pass does three
+things in this order:
+
+1. **Recover abandoned leases.** An occurrence claimed by a worker that died keeps its
+   row with an expiring lease (five minutes). Once the lease passes, the next pass
+   takes it over, if attempts remain.
+2. **Run due retries.** A failed occurrence with `next_retry_at` in the past is
+   retried.
+3. **Claim and run due occurrences.**
+
+A claim is one `insert … on conflict (schedule_id, occurrence_at) do nothing`. The
+first worker to commit wins; everyone else is told, truthfully, that someone else has
+it. A takeover of an expired lease is a compare-and-set on the row revision, so even
+the takeover has exactly one winner. A restart needs no recovery step beyond the next
+pass: the queue is the table.
+
+### Idempotency and retries
+
+The idempotency key is `occurrenceKey(scheduleId, occurrenceAt)`, and it is also the
+workflow run's idempotency key, so one occurrence cannot become two runs, or two
+charges, however many workers try. A **retry** is a new attempt and derives its own key
+(`…:attempt:2`), so attempt two is still one run.
+
+Retries are bounded: three attempts by default (configurable 1 to 3), with a delay
+that doubles from a configurable base (one minute by default). When the last attempt
+fails the occurrence is `exhausted` and the schedule is **paused** with the error kept
+on it, rather than retrying for ever.
+
+### Workflow revision policy
+
+A schedule pins the workflow revision it was armed against. Before every occurrence the
+workflow is read again, and:
+
+- **revision changed** → the occurrence is `skipped` with `WORKFLOW_REVISION_CHANGED`,
+  and nothing runs. The schedule keeps its pin until the owner reviews the change and
+  edits the schedule with `repinWorkflow: true`.
+- **workflow archived or deleted** → `skipped` with `WORKFLOW_NOT_ACTIVE` or
+  `WORKFLOW_NOT_FOUND`.
+
+A later edit therefore never silently changes what a schedule runs. That is the
+documented version policy: pins are explicit, and re-pinning is a deliberate act.
+
+### Credits
+
+A scheduled run is a run: it goes through the same `startRun` path, so it reserves
+Integration Credits through the same seam and settles or releases on the same rules.
+A skipped occurrence starts no run and reserves nothing. A retry is a separate attempt
+with its own run and its own reservation, and it cannot duplicate the first because
+the keys differ per attempt. No prices are invented here: an action that is free stays
+free.
+
+### API
+
+| Method | Path                                     | Who      | What                              |
+| ------ | ---------------------------------------- | -------- | --------------------------------- |
+| GET    | `/api/workflows/:workflowId/schedules`   | owner    | Schedules for one workflow        |
+| POST   | `/api/workflows/:workflowId/schedules`   | owner    | Create a schedule (201)           |
+| GET    | `/api/schedules`                         | owner    | Every schedule the caller owns    |
+| GET    | `/api/schedules/:scheduleId`             | owner    | One schedule                      |
+| PATCH  | `/api/schedules/:scheduleId`             | owner    | Edit, with `expectedRevision`     |
+| POST   | `/api/schedules/:scheduleId/pause`       | owner    | Pause                             |
+| POST   | `/api/schedules/:scheduleId/resume`      | owner    | Resume                            |
+| POST   | `/api/schedules/:scheduleId/cancel`      | owner    | Cancel                            |
+| GET    | `/api/schedules/:scheduleId/occurrences` | owner    | Execution history, newest first   |
+| GET    | `/api/schedules/:scheduleId/audit`       | owner    | Append-only configuration audit   |
+| POST   | `/api/schedules/tick`                    | operator | One scheduler pass                |
+| GET    | `/api/schedules/queue`                   | operator | What the worker would pick up now |
+
+Every owner route answers `409 WORKFLOW_IDENTITY_UNAVAILABLE` in this deployment. The
+two operator routes take no caller identity because they drain a queue rather than act
+for a person, and they are shut with `409 WORKFLOW_SCHEDULE_UNAVAILABLE` when no
+operator token is configured.
+
+### Known limitations
+
+- No schedule can be created, armed or fired through the deployed site while identity
+  is unavailable; the scheduler is not started either, unless
+  `VELTRAVIA_SCHEDULER_INTERVAL_MS` is set.
+- No timezone picker beyond the list the screen offers; any IANA name the server knows
+  is accepted by the API.
+- No notification when a schedule fires or fails: the dashboard and the occurrence
+  history are the record.
+- No per-schedule concurrency limit beyond the worker's batch size, and no priority.
+- No schedule templates, cloning or import/export.
+
 ## What is not here
 
 - No templates, no copy, no import/export of a canvas.

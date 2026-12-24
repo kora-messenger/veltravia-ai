@@ -2,7 +2,7 @@
 
 Veltravia AI is an advanced AI software-development platform. Its long-term goal is a system that can build web and mobile applications, backend systems and APIs, generate and modify code, test and debug projects, connect to multiple AI providers and external services, maintain project memory, and improve itself through a controlled, reviewed self-development process.
 
-**Current development stage: Step 75 complete. Event-based automation, on top of Step 74's workflow versions and recovery, Step 73's visual builder, Step 72's automation engine, Step 71 secure app embedding, Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
+**Current development stage: Step 76 complete. Scheduled tasks and cron jobs, on top of Step 75's event-based automation, Step 74's workflow versions and recovery, Step 73's visual builder, Step 72's automation engine, Step 71 secure app embedding, Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
 
 Steps 37 to 41, in short (the paragraph below stops at Step 36 and is kept as written):
 
@@ -1221,6 +1221,50 @@ fire.
   a token, so a browser cannot fire an event.
 - The builder's Event automation panel shows the catalogue, and says plainly why
   subscriptions and delivery history are closed instead of showing an empty list.
+
+## Product Step 76 - Scheduled tasks and cron jobs
+
+A schedule runs a workflow that already exists, at a set time or on a recurring rule,
+from PostgreSQL rather than from a timer in one process.
+
+- `workflows/core/src/schedules.ts` (Step 76's committed foundation): five-field cron
+  parsing with ranges, steps, lists, month and weekday names and Sunday as 0 or 7;
+  wall-clock conversion in a named IANA zone; `nextOccurrence` with start bounds and an
+  exclusive end; `dueAt` with a reason instead of a boolean; `occurrenceKey` as the
+  per-firing identity.
+- Daylight saving is decided, not left to chance: a local time that does not exist is
+  skipped, and a local time that happens twice fires once at the earlier instant.
+- `schedule-store.ts` is the storage contract. `claim` is the operation that matters:
+  one `insert … on conflict (schedule_id, occurrence_at) do nothing`, so exactly one
+  worker wins an occurrence, and an expired lease is taken over by compare-and-set.
+- The worker is a loop, not a source of truth. Each pass recovers abandoned leases,
+  runs due retries, then claims due occurrences; a restart needs nothing more than the
+  next pass.
+- Every occurrence carries `occurrenceKey(scheduleId, occurrenceAt)` as its run
+  idempotency key, so one occurrence cannot become two runs or two charges. A retry is
+  a new attempt with its own derived key.
+- A schedule pins the workflow revision it was armed against. If the workflow changes,
+  the occurrence is skipped with `WORKFLOW_REVISION_CHANGED` and the schedule waits for
+  the owner to re-pin it. Nothing changes what a schedule runs without being asked.
+- Failures are bounded: three attempts by default, doubling backoff, then the
+  occurrence is `exhausted` and the schedule is paused with the error on it.
+- Migration `032-workflow-schedules`: `workflow_schedules`,
+  `workflow_schedule_occurrences` (unique per schedule and instant, unique idempotency
+  key, partial indexes for due work, live leases and due retries) and the append-only
+  `workflow_schedule_events`, which has no foreign key so the audit outlives the
+  schedule and a trigger that refuses UPDATE and DELETE.
+- `#/schedules` is the dashboard: name, rule, timezone, state, next and last run,
+  pinned revision, retry policy, and per-schedule occurrence history with the reason an
+  occurrence was skipped or failed. The builder gains a scheduling section for the
+  workflow in front of you.
+- With identity still unavailable, every owner route answers
+  `409 WORKFLOW_IDENTITY_UNAVAILABLE` and both screens say scheduling is closed here.
+  The scheduler only starts when `VELTRAVIA_SCHEDULER_INTERVAL_MS` is set, and its own
+  two routes need the operator token. Nothing pretends a schedule exists or has run.
+
+See [docs/workflow-automation.md](docs/workflow-automation.md) for the cron syntax, the
+daylight-saving policy, the missed-run window, the lease and retry behaviour, the
+revision policy, credit handling and the endpoint table.
 
 ## Product Step 74 - Workflow versions and recovery
 
