@@ -1,0 +1,27 @@
+{
+  "name": "@veltravia/memory-assistant",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Veltravia AI assistant memory (Step 78): owner-, workspace- and project-scoped memory across six categories, with provenance, versions, confidence and verification, retention and expiry, safe deletion, an append-only audit, prompt-injection-safe retrieval, and a versioned service contract a future Python engine can consume. Memory is reference data, never an authority layer.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@veltravia/memory-core": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}

@@ -49,6 +49,7 @@ export default defineConfig({
       '@veltravia/testing-mock': r('./testing/mock/src/index.ts'),
       '@veltravia/memory-core': r('./memory/core/src/index.ts'),
       '@veltravia/memory-mock': r('./memory/mock/src/index.ts'),
+      '@veltravia/memory-assistant': r('./memory/assistant/src/index.ts'),
       '@veltravia/codebase-core': r('./codebase/core/src/index.ts'),
       '@veltravia/codebase-mock': r('./codebase/mock/src/index.ts'),
       '@veltravia/runtime-core': r('./runtime/core/src/index.ts'),

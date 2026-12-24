@@ -173,6 +173,8 @@ import { createEmbedService } from './embed-service.js';
 import { registerEmbedRoutes } from './routes/embeds.js';
 import { createWorkflowService } from './workflow-service.js';
 import { createBackgroundJobService } from './background-job-service.js';
+import { createAssistantMemoryService } from './assistant-memory-service.js';
+import { registerAssistantMemoryRoutes } from './routes/assistant-memory.js';
 import { registerBackgroundJobRoutes } from './routes/background-jobs.js';
 import { createBackgroundJobWorker } from './background-job-worker.js';
 import { registerWorkflowRoutes } from './routes/workflows.js';
@@ -1222,6 +1224,23 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   });
   registerBackgroundJobRoutes(app, {
     jobs: backgroundJobs,
+    ...(env.VELTRAVIA_WALLET_ADMIN_TOKEN?.trim()
+      ? { operatorToken: env.VELTRAVIA_WALLET_ADMIN_TOKEN.trim() }
+      : {}),
+  });
+
+  /*
+   * Step 78: assistant memory. Same posture as everything since Step 67 - the service is
+   * fully wired, and owner calls fail closed because this deployment cannot prove who is
+   * calling. The store is the same PostgreSQL database; there is no second index.
+   */
+  const assistantMemory = createAssistantMemoryService({
+    ...(persistence?.stores?.assistantMemory === undefined
+      ? {}
+      : { store: persistence.stores.assistantMemory }),
+  });
+  registerAssistantMemoryRoutes(app, {
+    memory: assistantMemory,
     ...(env.VELTRAVIA_WALLET_ADMIN_TOKEN?.trim()
       ? { operatorToken: env.VELTRAVIA_WALLET_ADMIN_TOKEN.trim() }
       : {}),

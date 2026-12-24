@@ -122,6 +122,9 @@ const BackgroundJobsPage = lazy(() =>
     default: module.BackgroundJobsPage,
   })),
 );
+const MemoryPage = lazy(() =>
+  import('./pages/MemoryPage').then((module) => ({ default: module.MemoryPage })),
+);
 const ApiDocsPage = lazy(() =>
   import('./pages/ApiDocsPage').then((module) => ({ default: module.ApiDocsPage })),
 );
@@ -198,6 +201,8 @@ export function App() {
                         return <SchedulesPage />;
                       case 'background-jobs':
                         return <BackgroundJobsPage />;
+                      case 'memory':
+                        return <MemoryPage />;
                       case 'workflow-builder':
                         return (
                           <WorkflowBuilderPage

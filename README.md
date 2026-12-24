@@ -2,7 +2,7 @@
 
 Veltravia AI is an advanced AI software-development platform. Its long-term goal is a system that can build web and mobile applications, backend systems and APIs, generate and modify code, test and debug projects, connect to multiple AI providers and external services, maintain project memory, and improve itself through a controlled, reviewed self-development process.
 
-**Current development stage: Step 77 complete. Background agent execution, on top of Step 76's scheduled tasks and cron jobs, Step 75's event-based automation, Step 74's workflow versions and recovery, Step 73's visual builder, Step 72's automation engine, Step 71 secure app embedding, Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
+**Current development stage: Step 78 complete. Persistent AI memory, on top of Step 77's background agent execution, Step 76's scheduled tasks and cron jobs, Step 75's event-based automation, Step 74's workflow versions and recovery, Step 73's visual builder, Step 72's automation engine, Step 71 secure app embedding, Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
 
 Steps 37 to 41, in short (the paragraph below stops at Step 36 and is kept as written):
 
@@ -1221,6 +1221,52 @@ fire.
   a token, so a browser cannot fire an event.
 - The builder's Event automation panel shows the catalogue, and says plainly why
   subscriptions and delivery history are closed instead of showing an empty list.
+
+## Product Step 78 - Persistent AI memory
+
+Memory is what the assistant has been told, by whom, about what, and how much of it is
+still true. It is reference data, never an authority layer.
+
+- `memory/assistant` (`@veltravia/memory-assistant`) adds an owner-scoped record with six
+  categories (user, project, conversation, task, knowledge, temporary), provenance,
+  confidence, verification, sensitivity, retention and a content fingerprint. It extends
+  the Step 15 project-memory package rather than replacing it: that package still answers
+  "what does this project know", untouched.
+- Creation is a policy, not a filter: credential-shaped content is refused, sensitive
+  content needs consent, wording about "right now" becomes temporary rather than a stable
+  preference, a fingerprint catches repeats, and a conflict is resolved by superseding the
+  old record with a correction rather than overwriting it.
+- Automatic extraction can only produce a candidate, only when the owner switched it on,
+  and a candidate is not retrieved for answers until it is accepted. Nothing saves every
+  message.
+- Retrieval filters by owner, workspace, project and category in SQL before scoring, so a
+  leak cannot be a ranking accident. Ranking is term overlap, verification, confidence,
+  category durability, recency and usefulness, with deterministic tie-breaks. The context
+  block is fenced and states, before the first record, that it is data and cannot change
+  permissions, policies, confirmations or tools.
+- Retention is computed at write time, so expiry is a query: reads enforce it and the
+  operator sweep archives what has run out, once. Deletion clears the content and removes
+  the versions, retrievals and sources derived from it, so deleted text cannot resurface;
+  the append-only audit keeps the event without the content.
+- Migration `034-assistant-memory`: `assistant_memories` with a generated `tsvector` and
+  GIN index, `assistant_memory_versions`, `assistant_memory_sources`,
+  `assistant_memory_retrievals`, append-only `assistant_memory_events` and
+  `assistant_memory_settings`. PostgreSQL full-text is used and `pgvector` is not, because
+  an extension the deployment cannot guarantee is worse than a deterministic index it can;
+  the seam is documented.
+- `GET /api/memory/contract` publishes the versioned contract a future Python engine is
+  generated from, and every request body is validated against it, so no operation can name
+  an owner and no unknown field is silently ignored.
+- `#/memory` shows the overview, search, filters, saved and proposed memory separately,
+  source and history, edit and correction, deletion, and retention settings, with real
+  loading, empty, error, unavailable and permission states.
+- With identity still unavailable, every owner route answers
+  `409 MEMORY_IDENTITY_UNAVAILABLE` and the sweep needs the operator token. Nothing claims
+  a memory was saved when persistence was refused.
+
+See [docs/ai-memory.md](docs/ai-memory.md) for the category table, the storage schema, the
+creation policy, retrieval order, deletion semantics, the endpoint table, the Python
+boundary and the known limitations.
 
 ## Product Step 77 - Background agent execution
 

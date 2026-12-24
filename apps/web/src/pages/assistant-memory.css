@@ -1,0 +1,212 @@
+/* Memory screen (Step 78). Tokens only, so it follows the design system. */
+.v-memory {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.v-memory__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.v-memory__head h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+
+.v-memory__state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.v-memory__overview,
+.v-memory__controls,
+.v-memory__new,
+.v-memory__settings,
+.v-memory__proposed {
+  padding: 14px;
+}
+
+.v-memory__overview h2,
+.v-memory__new h2,
+.v-memory__settings h2,
+.v-memory__proposed h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.v-memory__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px 14px;
+  margin: 0;
+}
+
+.v-memory__facts dt {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+
+.v-memory__facts dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+
+.v-memory__by-category {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.v-memory__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: flex-end;
+}
+
+.v-memory__controls label,
+.v-memory__new label,
+.v-memory__edit label,
+.v-memory__settings label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.v-memory input,
+.v-memory select,
+.v-memory textarea {
+  font: inherit;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--v-line, #ded9d3);
+  background: var(--v-surface, #fff);
+}
+
+.v-memory__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v-memory__item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+.v-memory__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.v-memory__row h2 {
+  margin: 0 0 2px;
+  font-size: 15px;
+}
+
+.v-memory__row p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.v-memory__badge {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--v-line, #ded9d3);
+  white-space: nowrap;
+}
+
+.v-memory__badge--active {
+  border-color: var(--v-ok, #2f7d4f);
+}
+
+.v-memory__badge--candidate {
+  border-color: var(--v-accent, #4a5d4e);
+}
+
+.v-memory__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.v-memory__proposed ul {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v-memory__proposed li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid var(--v-line, #ded9d3);
+  padding-top: 8px;
+  font-size: 13px;
+}
+
+.v-memory__proposed p {
+  margin: 0;
+}
+
+.v-memory__switch {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.v-memory__history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.v-memory__history li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .v-memory {
+    padding: 12px;
+  }
+
+  .v-memory__row {
+    flex-direction: column;
+  }
+}
