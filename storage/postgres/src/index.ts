@@ -35,6 +35,7 @@ import { PostgresWorkflowScheduleStore } from './repositories/workflow-schedules
 import { PostgresBackgroundJobStore } from './repositories/background-jobs.js';
 import { PostgresMemoryStore } from './repositories/assistant-memory.js';
 import { PostgresOrchestrationStore } from './repositories/multi-agent.js';
+import { PostgresAlertStore } from './repositories/monitoring-alerts.js';
 import { PostgresActivityStore } from './repositories/agent-activity.js';
 import { PostgresWorkflowVersionStore } from './repositories/workflow-versions.js';
 import { PostgresAccessRequestStore } from './repositories/access-requests.js';
@@ -225,6 +226,7 @@ export interface PostgresStores {
   readonly backgroundJobs: PostgresBackgroundJobStore;
   readonly assistantMemory: PostgresMemoryStore;
   readonly orchestrations: PostgresOrchestrationStore;
+  readonly monitoringAlerts: PostgresAlertStore;
   readonly agentActivity: PostgresActivityStore;
 }
 
@@ -281,6 +283,7 @@ export function createPostgresStores(database: Database): PostgresStores {
     backgroundJobs: new PostgresBackgroundJobStore(database),
     assistantMemory: new PostgresMemoryStore(database),
     orchestrations: new PostgresOrchestrationStore(database),
+    monitoringAlerts: new PostgresAlertStore(database),
     agentActivity: new PostgresActivityStore(database),
   };
 }
@@ -319,3 +322,5 @@ export function createPostgresProjectEngine(
 }
 
 export { prepareIsolatedTestSchema, testSchemaName } from './test-schema.js';
+export * from './repositories/agent-activity.js';
+export * from './repositories/monitoring-alerts.js';

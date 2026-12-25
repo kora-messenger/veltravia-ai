@@ -2,7 +2,7 @@
 
 Veltravia AI is an advanced AI software-development platform. Its long-term goal is a system that can build web and mobile applications, backend systems and APIs, generate and modify code, test and debug projects, connect to multiple AI providers and external services, maintain project memory, and improve itself through a controlled, reviewed self-development process.
 
-**Current development stage: Step 79 complete. Multi-agent orchestration with a Python AI engine, on top of Step 78's persistent AI memory, Step 77's background agent execution, Step 76's scheduled tasks and cron jobs, Step 75's event-based automation, Step 74's workflow versions and recovery, Step 73's visual builder, Step 72's automation engine, Step 71 secure app embedding, Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
+**Current development stage: Step 80 in progress (engine, storage, API and screen built; owner routes closed in this deployment). Multi-agent orchestration with a Python AI engine, on top of Step 78's persistent AI memory, Step 77's background agent execution, Step 76's scheduled tasks and cron jobs, Step 75's event-based automation, Step 74's workflow versions and recovery, Step 73's visual builder, Step 72's automation engine, Step 71 secure app embedding, Step 70 API documentation, Step 69 access requests and collaborators, and Step 68 sharing and workspace groups; the identity-dependent features stay closed pending real authentication.**
 
 Steps 37 to 41, in short (the paragraph below stops at Step 36 and is kept as written):
 

@@ -1,0 +1,127 @@
+/* Agent monitoring (Step 80). Tokens only, so it follows the design system. */
+.v-monitor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.v-monitor__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.v-monitor__head h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.v-monitor__tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.v-monitor__tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--v-border, #e4e0da);
+  border-radius: 10px;
+  background: var(--v-surface, #fff);
+}
+
+.v-monitor__tile strong {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.v-monitor__label {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--v-muted-fg, #6b6660);
+}
+
+.v-monitor__notes {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--v-muted-fg, #6b6660);
+}
+
+.v-monitor__notice {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--v-warning-soft, #fdf3e3);
+  font-size: 13px;
+}
+
+.v-monitor__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.v-monitor__table th,
+.v-monitor__table td {
+  padding: 8px 6px;
+  text-align: left;
+  border-bottom: 1px solid var(--v-border, #e4e0da);
+  white-space: nowrap;
+}
+
+.v-monitor__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--v-accent, #2f5d50);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.v-monitor__alerts,
+.v-monitor__agents,
+.v-monitor__lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v-monitor__alert,
+.v-monitor__agent,
+.v-monitor__lane {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.v-monitor__metrics {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--v-border, #e4e0da);
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .v-monitor {
+    padding: 12px;
+  }
+
+  .v-monitor__table {
+    display: block;
+    overflow-x: auto;
+  }
+}

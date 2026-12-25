@@ -125,6 +125,12 @@ const BackgroundJobsPage = lazy(() =>
 const MemoryPage = lazy(() =>
   import('./pages/MemoryPage').then((module) => ({ default: module.MemoryPage })),
 );
+const AgentMonitoringPage = lazy(() =>
+  import('./pages/AgentMonitoringPage').then((module) => ({
+    default: module.AgentMonitoringPage,
+  })),
+);
+
 const OrchestrationsPage = lazy(() =>
   import('./pages/OrchestrationsPage').then((module) => ({
     default: module.OrchestrationsPage,
@@ -210,6 +216,8 @@ export function App() {
                         return <MemoryPage />;
                       case 'orchestrations':
                         return <OrchestrationsPage />;
+                      case 'agent-monitoring':
+                        return <AgentMonitoringPage />;
                       case 'workflow-builder':
                         return (
                           <WorkflowBuilderPage
