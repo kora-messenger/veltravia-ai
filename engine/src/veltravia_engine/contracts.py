@@ -20,6 +20,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .activity import ActivityEvent
+
 CONTRACT_VERSION = "1.0"
 
 TaskType = Literal[
@@ -217,6 +219,8 @@ class AgentResponse(Frozen):
     usage: UsageReport = Field(default_factory=UsageReport)
     approvals: tuple[ApprovalRequirement, ...] = ()
     events: tuple[OrchestrationEvent, ...] = ()
+    #: Structured activity (Step 80). Additive and optional, so a Step 79 consumer keeps working.
+    activity: tuple[ActivityEvent, ...] = ()
     errors: tuple[EngineError, ...] = ()
 
 

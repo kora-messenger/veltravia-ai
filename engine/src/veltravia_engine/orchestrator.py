@@ -24,8 +24,9 @@ from __future__ import annotations
 import asyncio
 import re
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 
+from .activity import ActivityEventType, ActivityRecorder
 from .contracts import (
     AgentDescriptor,
     AgentRequest,
@@ -125,6 +126,28 @@ class _Run:
     cancelled: asyncio.Event = field(default_factory=asyncio.Event)
     outcomes: dict[str, TaskOutcome] = field(default_factory=dict)
     semaphore: asyncio.Semaphore | None = None
+    activity: ActivityRecorder | None = None
+
+    def record(
+        self,
+        event_type: ActivityEventType,
+        *,
+        task_id: str | None = None,
+        agent_id: str | None = None,
+        duration_ms: int | None = None,
+        error_code: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        """Emit one structured activity event, if this run is being recorded."""
+        if self.activity is not None:
+            self.activity.emit(
+                event_type,
+                task_id=task_id,
+                agent_id=agent_id,
+                duration_ms=duration_ms,
+                error_code=error_code,
+                metadata=metadata,
+            )
 
     def note(self, kind: str, detail: str = "", task_id: str | None = None) -> None:
         self.events.append(
@@ -382,8 +405,49 @@ class Orchestrator:
             events=[],
             cancelled=cancel or asyncio.Event(),
             semaphore=asyncio.Semaphore(request.limits.max_concurrency),
+            activity=ActivityRecorder(request.request_id),
         )
         run.note("planned", plan.rationale)
+        run.record(
+            "orchestration.created",
+            metadata={
+                "instruction_length": len(request.instruction),
+                "task_count": len(plan.tasks),
+                "agent_count": len(plan.agent_ids),
+                "concurrency": request.limits.max_concurrency,
+                "depth": request.limits.max_depth,
+                "status": "planned",
+            },
+        )
+        run.record("primary.started", metadata={"status": "running"})
+        run.record("planning.started", metadata={"status": "running"})
+        run.record(
+            "planning.completed",
+            metadata={"task_count": len(plan.tasks), "status": "planned"},
+        )
+        for task in plan.tasks:
+            run.record(
+                "task.created",
+                task_id=task.id,
+                agent_id=task.agent_id or None,
+                metadata={"task_type": task.task_type, "status": "queued"},
+            )
+            if task.agent_id:
+                run.record(
+                    "agent.selected",
+                    task_id=task.id,
+                    agent_id=task.agent_id,
+                    metadata={"task_type": task.task_type},
+                )
+        for approval in (
+            task for task in plan.tasks for tool in task.required_tools if tool in APPROVAL_TOOLS
+        ):
+            run.record(
+                "approval.requested",
+                task_id=approval.id,
+                agent_id=approval.agent_id or None,
+                metadata={"status": "awaiting_approval"},
+            )
 
         outcomes: list[TaskOutcome] = []
         for task in plan.tasks:
@@ -400,7 +464,21 @@ class Orchestrator:
                 for dependency in waiting
                 if run.outcomes[dependency].status in {"failed", "cancelled", "skipped"}
             ]
+            if waiting:
+                run.record(
+                    "dependency.waiting",
+                    task_id=task.id,
+                    agent_id=task.agent_id or None,
+                    metadata={"status": "queued", "task_count": len(waiting)},
+                )
             if blocked:
+                run.record(
+                    "task.created",
+                    task_id=task.id,
+                    agent_id=task.agent_id or None,
+                    error_code="DEPENDENCY_FAILED",
+                    metadata={"status": "skipped", "reason": "dependency_failed"},
+                )
                 outcomes.append(_skipped(task, f"dependency {blocked[0]} did not complete"))
                 continue
             async with run.semaphore or asyncio.Semaphore(1):
@@ -425,6 +503,33 @@ class Orchestrator:
         )
         status = _status_for(tuple(outcomes), run.budget.exhausted, run.cancelled.is_set())
         run.note("finished", status)
+        if run.activity is not None:
+            finals: dict[str, ActivityEventType] = {
+                "completed": "orchestration.completed",
+                "failed": "orchestration.failed",
+                "cancelled": "orchestration.cancelled",
+            }
+            final = finals.get(status)
+            if final is not None:
+                run.record(
+                    final,
+                    metadata={
+                        "status": status,
+                        "task_count": len(outcomes),
+                        "tokens_input": usage.input_tokens,
+                        "tokens_output": usage.output_tokens,
+                        "credits": usage.credits,
+                        "engine_version": self._engine_version,
+                    },
+                )
+            for outcome in outcomes:
+                if outcome.verification.state == "unverified":
+                    run.record(
+                        "result.unverified",
+                        task_id=outcome.task_id,
+                        agent_id=outcome.agent_id,
+                        metadata={"verified": False, "confidence": outcome.verification.confidence},
+                    )
         return AgentResponse(
             request_id=request.request_id,
             engine_version=self._engine_version,
@@ -435,12 +540,27 @@ class Orchestrator:
             usage=usage,
             approvals=approvals,
             events=tuple(run.events),
+            activity=run.activity.events() if run.activity is not None else (),
             errors=errors,
         )
 
     async def _execute(self, run: _Run, task: DelegatedTask) -> TaskOutcome:
         descriptor = run.registry.get(task.agent_id)
         run.note("dispatched", f"{task.agent_id} -> {task.task_type}", task.id)
+        run.record(
+            "delegation.dispatched",
+            task_id=task.id,
+            agent_id=task.agent_id or None,
+            metadata={"task_type": task.task_type, "status": "dispatched"},
+        )
+        run.record(
+            "agent.started",
+            task_id=task.id,
+            agent_id=task.agent_id or None,
+            metadata={"status": "running", "attempt": 1},
+        )
+        if run.activity is not None:
+            run.activity.start_timer(task.id)
         attempts = 0
         last_error: str | None = None
         while attempts <= min(descriptor.max_retries, run.request.limits.max_retries):
@@ -455,6 +575,18 @@ class Orchestrator:
             except (TimeoutError, ProviderUnavailable, Exception) as error:  # noqa: BLE001
                 last_error = f"{type(error).__name__}: {error}"
                 run.note("attempt_failed", last_error, task.id)
+                run.record(
+                    "agent.retried",
+                    task_id=task.id,
+                    agent_id=task.agent_id or None,
+                    error_code=_error_code_for(error),
+                    metadata={
+                        "status": "retrying",
+                        "attempt": attempts,
+                        "max_attempts": min(descriptor.max_retries, run.request.limits.max_retries)
+                        + 1,
+                    },
+                )
                 continue
             usage = UsageReport(
                 input_tokens=completion.input_tokens,
@@ -469,7 +601,32 @@ class Orchestrator:
             run.note(
                 "completed" if outcome.status == "completed" else "failed", outcome.summary, task.id
             )
+            duration = run.activity.stop_timer(task.id) if run.activity is not None else None
+            run.record(
+                "agent.completed" if outcome.status == "completed" else "agent.failed",
+                task_id=task.id,
+                agent_id=task.agent_id or None,
+                duration_ms=duration,
+                metadata={
+                    "status": outcome.status,
+                    "attempt": attempts,
+                    "tokens_input": usage.input_tokens,
+                    "tokens_output": usage.output_tokens,
+                    "credits": usage.credits,
+                    "provider": usage.provider,
+                    "model": usage.model,
+                    "verified": outcome.verification.state == "verified",
+                },
+            )
             return outcome
+        run.record(
+            "agent.failed",
+            task_id=task.id,
+            agent_id=task.agent_id or None,
+            duration_ms=run.activity.stop_timer(task.id) if run.activity is not None else None,
+            error_code="PROVIDER_UNAVAILABLE",
+            metadata={"status": "failed", "attempt": attempts, "reason": "provider_unavailable"},
+        )
         return TaskOutcome(
             task_id=task.id,
             agent_id=task.agent_id,
@@ -640,6 +797,15 @@ def _skipped(task: DelegatedTask, reason: str) -> TaskOutcome:
         error=reason,
         verification=Verification(state="not_applicable", confidence="low"),
     )
+
+
+def _error_code_for(error: BaseException) -> str:
+    """Classify a failure by type. The message never reaches an event."""
+    if isinstance(error, TimeoutError):
+        return "PROVIDER_TIMEOUT"
+    if isinstance(error, ProviderUnavailable):
+        return "PROVIDER_UNAVAILABLE"
+    return "AGENT_EXECUTION_FAILED"
 
 
 def _status_for(

@@ -7,3 +7,4 @@ export * from './bridge.js';
 export * from './synthesis.js';
 export * from './persistence.js';
 export * from './memory-store.js';
+export * from './activity.js';

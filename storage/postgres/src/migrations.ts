@@ -52,6 +52,7 @@ import { migration032 } from './migrations/032-workflow-schedules.js';
 import { migration033 } from './migrations/033-background-jobs.js';
 import { migration034 } from './migrations/034-assistant-memory.js';
 import { migration035 } from './migrations/035-multi-agent.js';
+import { migration036 } from './migrations/036-agent-activity.js';
 import { migration015 } from './migrations/015-integration-credits.js';
 import { migration012 } from './migrations/012-credit-wallet.js';
 
@@ -97,6 +98,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migration033,
   migration034,
   migration035,
+  migration036,
 ].sort((a, b) => a.version.localeCompare(b.version));
 
 const MIGRATION_TABLE = 'veltravia_schema_migrations';
