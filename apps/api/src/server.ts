@@ -184,6 +184,8 @@ import {
 import { registerOrchestrationRoutes } from './routes/orchestrations.js';
 import { createAgentMonitoringService } from './agent-monitoring-service.js';
 import { registerAgentMonitoringRoutes } from './routes/agent-monitoring.js';
+import multipart from '@fastify/multipart';
+
 import { registerBrowserRoutes } from './routes/browser.js';
 import { registerBackgroundJobRoutes } from './routes/background-jobs.js';
 import { createBackgroundJobWorker } from './background-job-worker.js';
@@ -1300,7 +1302,18 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       ? {}
       : { activity: persistence.stores.agentActivity }),
   });
-  registerBrowserRoutes(app, { browser: browserService });
+  // Multipart parsing exists for one route: staging a file for the browser to upload. The limit
+  // is the server's, so an oversized body is refused before the engine sees it.
+  app.register(multipart, {
+    limits: {
+      fileSize: Number(env.VELTRAVIA_BROWSER_MAX_UPLOAD_BYTES ?? '') || 8 * 1024 * 1024,
+      files: 1,
+    },
+  });
+  registerBrowserRoutes(app, {
+    browser: browserService,
+    maxUploadBytes: Number(env.VELTRAVIA_BROWSER_MAX_UPLOAD_BYTES ?? '') || 8 * 1024 * 1024,
+  });
 
   /*
    * Step 77: the background job worker. Same rule as the scheduler below - it runs

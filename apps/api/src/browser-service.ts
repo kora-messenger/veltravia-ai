@@ -11,6 +11,8 @@
  * scope header. It is never read from a request body, and the engine refuses a call without it.
  */
 
+import { Readable } from 'node:stream';
+
 import {
   BROWSER_ACTIVITY_EVENT_TYPES,
   browserTargetMetadata,
@@ -101,6 +103,33 @@ export interface BrowserActionInput {
 }
 
 /** The engine port. An injected implementation is what tests substitute. */
+/** One stored browser file, as the platform describes it. Never a storage path. */
+export interface BrowserFileView {
+  readonly fileId: string;
+  readonly direction: 'download' | 'upload';
+  readonly bytes: number;
+  readonly extension: string;
+  readonly mediaType: string;
+  readonly name: string;
+}
+
+/** A file streamed from the engine, with the headers the platform should send. */
+export interface BrowserFileDownload {
+  readonly fileId: string;
+  readonly mediaType: string;
+  readonly filename: string;
+  readonly bytes: number | null;
+  readonly stream: Readable;
+  /** Cancels the upstream request. Called when the client disconnects. */
+  readonly abort: () => void;
+}
+
+export interface BrowserFileUploadInput {
+  readonly filename: string;
+  readonly contentType: string;
+  readonly data: Buffer;
+}
+
 export interface BrowserRuntimePort {
   readonly configured: boolean;
   createSession(ownerRef: string, policy: BrowserSessionPolicyInput): Promise<BrowserSessionView>;
@@ -123,6 +152,14 @@ export interface BrowserRuntimePort {
   pause(ownerRef: string, sessionId: string): Promise<BrowserSessionView>;
   resume(ownerRef: string, sessionId: string): Promise<BrowserSessionView>;
   close(ownerRef: string, sessionId: string): Promise<BrowserSessionView>;
+  listFiles(ownerRef: string, sessionId: string): Promise<readonly BrowserFileView[]>;
+  fileMetadata(ownerRef: string, sessionId: string, fileId: string): Promise<BrowserFileView>;
+  downloadFile(ownerRef: string, sessionId: string, fileId: string): Promise<BrowserFileDownload>;
+  uploadFile(
+    ownerRef: string,
+    sessionId: string,
+    file: BrowserFileUploadInput,
+  ): Promise<BrowserFileView>;
 }
 
 /** Where activity goes. Narrow on purpose: the Step 80 store satisfies it unchanged. */
@@ -171,6 +208,14 @@ export interface BrowserService {
   pause(ownerRef: string, sessionId: string): Promise<BrowserSessionView>;
   resume(ownerRef: string, sessionId: string): Promise<BrowserSessionView>;
   close(ownerRef: string, sessionId: string): Promise<BrowserSessionView>;
+  listFiles(ownerRef: string, sessionId: string): Promise<readonly BrowserFileView[]>;
+  fileMetadata(ownerRef: string, sessionId: string, fileId: string): Promise<BrowserFileView>;
+  downloadFile(ownerRef: string, sessionId: string, fileId: string): Promise<BrowserFileDownload>;
+  uploadFile(
+    ownerRef: string,
+    sessionId: string,
+    file: BrowserFileUploadInput,
+  ): Promise<BrowserFileView>;
 }
 
 export interface CreateBrowserServiceOptions {
@@ -413,6 +458,68 @@ export function createBrowserService(options: CreateBrowserServiceOptions): Brow
       });
       return session;
     },
+
+    async listFiles(ownerRef, sessionId) {
+      return runtime.listFiles(ownerRef, sessionId);
+    },
+
+    async fileMetadata(ownerRef, sessionId, fileId) {
+      return runtime.fileMetadata(ownerRef, sessionId, fileId);
+    },
+
+    async downloadFile(ownerRef, sessionId, fileId) {
+      const started = Date.now();
+      try {
+        const file = await runtime.downloadFile(ownerRef, sessionId, fileId);
+        await emit(ownerRef, sessionId, 'browser.file.downloaded', {
+          correlationId: fileId,
+          durationMs: Date.now() - started,
+          metadata: {
+            action: 'browser.download',
+            status: 'completed',
+            content_type: file.mediaType,
+            file_extension: file.filename.split('.').pop() ?? '',
+            ...(file.bytes === null ? {} : { bytes: file.bytes }),
+          },
+        });
+        return file;
+      } catch (error) {
+        await emit(ownerRef, sessionId, 'browser.action.failed', {
+          correlationId: fileId,
+          durationMs: Date.now() - started,
+          errorCode: error instanceof BrowserRuntimeError ? error.code : 'BROWSER_FILE_FAILED',
+          metadata: { action: 'browser.download', status: 'failed' },
+        });
+        throw error;
+      }
+    },
+
+    async uploadFile(ownerRef, sessionId, file) {
+      const started = Date.now();
+      try {
+        const staged = await runtime.uploadFile(ownerRef, sessionId, file);
+        await emit(ownerRef, sessionId, 'browser.file.uploaded', {
+          correlationId: staged.fileId,
+          durationMs: Date.now() - started,
+          metadata: {
+            action: 'browser.upload',
+            status: 'staged',
+            content_type: staged.mediaType,
+            file_extension: staged.extension,
+            bytes: staged.bytes,
+          },
+        });
+        return staged;
+      } catch (error) {
+        await emit(ownerRef, sessionId, 'browser.action.failed', {
+          correlationId: sessionId,
+          durationMs: Date.now() - started,
+          errorCode: error instanceof BrowserRuntimeError ? error.code : 'BROWSER_FILE_FAILED',
+          metadata: { action: 'browser.upload', status: 'failed' },
+        });
+        throw error;
+      }
+    },
   };
 }
 
@@ -636,6 +743,169 @@ export function createEngineBrowserRuntime(
       return sessionOf(
         await call(`/v1/browser/sessions/${sessionId}`, { ownerRef, method: 'DELETE' }),
       );
+    },
+    ...createEngineFileMethods({ url: settings.url, token: settings.token, timeoutMs, fetchImpl }),
+  };
+}
+
+/** One stored file, from either the engine or a test double. Unknown shapes are refused. */
+function fileOf(value: unknown): BrowserFileView {
+  if (typeof value !== 'object' || value === null) {
+    throw new BrowserRuntimeError('BROWSER_FILE_UNAVAILABLE', 'The engine sent no file.', 502);
+  }
+  const record = value as Record<string, unknown>;
+  const fileId = typeof record['fileId'] === 'string' ? record['fileId'] : '';
+  if (fileId === '') {
+    throw new BrowserRuntimeError('BROWSER_FILE_UNAVAILABLE', 'The engine sent no file id.', 502);
+  }
+  return {
+    fileId,
+    direction: record['direction'] === 'upload' ? 'upload' : 'download',
+    bytes: typeof record['bytes'] === 'number' ? record['bytes'] : 0,
+    extension: typeof record['extension'] === 'string' ? record['extension'] : '',
+    mediaType:
+      typeof record['mediaType'] === 'string' ? record['mediaType'] : 'application/octet-stream',
+    name: typeof record['name'] === 'string' ? record['name'] : fileId,
+  };
+}
+
+/** The engine names the file; the platform only reads the name it was given. */
+function filenameFrom(disposition: string | null, fallback: string): string {
+  if (typeof disposition !== 'string') return fallback;
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  const name = match?.[1]?.trim();
+  return name === undefined || name === '' ? fallback : name.replace(/[\r\n"]/g, '');
+}
+
+/** The engine's file routes, as port methods. Kept together so the adapter stays readable. */
+function createEngineFileMethods(options: {
+  readonly url: string | null;
+  readonly token: string | null;
+  readonly timeoutMs: number;
+  readonly fetchImpl: typeof fetch;
+}): Pick<BrowserRuntimePort, 'listFiles' | 'fileMetadata' | 'downloadFile' | 'uploadFile'> {
+  const { url, token, timeoutMs, fetchImpl } = options;
+
+  function requireConfiguration(what: string): { base: string; bearer: string } {
+    if (url === null || token === null) {
+      throw new BrowserRuntimeError(
+        'BROWSER_ENGINE_NOT_CONFIGURED',
+        `No browser engine is configured for this deployment, so ${what}.`,
+        503,
+      );
+    }
+    return { base: url, bearer: token };
+  }
+
+  function scopedHeaders(ownerRef: string): Record<string, string> {
+    return {
+      authorization: `Bearer ${requireConfiguration('nothing was sent').bearer}`,
+      'x-veltravia-owner-scope': ownerRef,
+    };
+  }
+
+  async function jsonCall(ownerRef: string, path: string): Promise<Record<string, unknown>> {
+    const { base } = requireConfiguration('no file was read');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetchImpl(`${base}${path}`, {
+        method: 'GET',
+        headers: scopedHeaders(ownerRef),
+        signal: controller.signal,
+      });
+      const text = await response.text().catch(() => '');
+      if (!response.ok) {
+        throw new BrowserRuntimeError(
+          response.status === 404 ? 'BROWSER_FILE_NOT_FOUND' : 'BROWSER_ENGINE_FAILED',
+          `The engine answered ${response.status} for that file.`,
+          response.status === 404 ? 404 : 502,
+        );
+      }
+      return JSON.parse(text) as Record<string, unknown>;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return {
+    async listFiles(ownerRef, sessionId) {
+      const payload = await jsonCall(ownerRef, `/v1/browser/sessions/${sessionId}/files`);
+      const files = payload['files'];
+      return Array.isArray(files) ? files.map(fileOf) : [];
+    },
+    async fileMetadata(ownerRef, sessionId, fileId) {
+      const payload = await jsonCall(
+        ownerRef,
+        `/v1/browser/sessions/${sessionId}/files/${encodeURIComponent(fileId)}/metadata`,
+      );
+      return fileOf(payload['file']);
+    },
+    async downloadFile(ownerRef, sessionId, fileId) {
+      const { base } = requireConfiguration('no file was fetched');
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetchImpl(
+          `${base}/v1/browser/sessions/${sessionId}/files/${encodeURIComponent(fileId)}`,
+          { method: 'GET', headers: scopedHeaders(ownerRef), signal: controller.signal },
+        );
+        if (!response.ok || response.body === null) {
+          throw new BrowserRuntimeError(
+            response.status === 404 ? 'BROWSER_FILE_NOT_FOUND' : 'BROWSER_FILE_UNAVAILABLE',
+            `The engine answered ${response.status} for that file.`,
+            response.status === 404 ? 404 : 502,
+          );
+        }
+        const length = Number(response.headers.get('content-length') ?? '');
+        const stream = Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]);
+        stream.once('close', () => clearTimeout(timer));
+        return {
+          fileId,
+          mediaType: response.headers.get('content-type') ?? 'application/octet-stream',
+          filename: filenameFrom(response.headers.get('content-disposition'), fileId),
+          bytes: Number.isFinite(length) && length > 0 ? length : null,
+          stream,
+          // A disconnect must not leave the engine writing into a socket nobody reads.
+          abort: () => {
+            controller.abort();
+            stream.destroy();
+            clearTimeout(timer);
+          },
+        };
+      } finally {
+        // The timeout covers the response headers, not an open-ended stream.
+        setTimeout(() => clearTimeout(timer), 0);
+      }
+    },
+    async uploadFile(ownerRef, sessionId, file) {
+      const { base } = requireConfiguration('no file was staged');
+      const form = new FormData();
+      form.append('file', new Blob([file.data], { type: file.contentType }), file.filename);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetchImpl(`${base}/v1/browser/sessions/${sessionId}/files`, {
+          method: 'POST',
+          headers: scopedHeaders(ownerRef),
+          body: form,
+          signal: controller.signal,
+        });
+        const text = await response.text().catch(() => '');
+        if (!response.ok) {
+          let code = 'BROWSER_ENGINE_FAILED';
+          try {
+            const parsed = JSON.parse(text) as { error?: { code?: string } };
+            if (typeof parsed.error?.code === 'string') code = parsed.error.code;
+          } catch {
+            // An error body that is not ours still carries a status.
+          }
+          throw new BrowserRuntimeError(code, 'The engine refused that upload.', response.status);
+        }
+        return fileOf((JSON.parse(text) as { file?: unknown }).file);
+      } finally {
+        clearTimeout(timer);
+      }
     },
   };
 }

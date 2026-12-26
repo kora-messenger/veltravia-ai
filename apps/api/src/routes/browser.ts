@@ -10,6 +10,7 @@
  * closed until trusted identity exists) and approve a risky action (the engine classifies risk and
  * enforces approvals; the platform only relays a decision the owner made).
  */
+import type { MultipartFile } from '@fastify/multipart';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { createRateLimiter } from '../rate-limit.js';
@@ -146,10 +147,13 @@ export function registerBrowserRoutes(
     readonly browser: BrowserService;
     /** Trusted identity. Defaults to fail-closed, exactly like the orchestration routes. */
     readonly ownerOf?: (request: FastifyRequest) => string | null;
+    /** Ceiling for one uploaded file. The engine enforces its own limit as well. */
+    readonly maxUploadBytes?: number;
   },
 ): void {
   const { browser } = options;
   const ownerOf = options.ownerOf ?? (() => null);
+  const maxUploadBytes = options.maxUploadBytes ?? 8 * 1024 * 1024;
   const readLimiter = createRateLimiter({ max: 120, windowMs: 60_000 });
   const createLimiter = createRateLimiter({ max: 10, windowMs: 60_000 });
   const actionLimiter = createRateLimiter({ max: 60, windowMs: 60_000 });
@@ -401,4 +405,142 @@ export function registerBrowserRoutes(
       return failed(reply, error);
     }
   });
+
+  /*
+   * File transfer (Slice 4B). The engine stores the bytes and names them; the platform lists,
+   * describes and streams them, and never learns or reports a storage path.
+   */
+  const filesLimiter = createRateLimiter({ max: 120, windowMs: 60_000 });
+  const uploadLimiter = createRateLimiter({ max: 20, windowMs: 60_000 });
+  const FILE_ID = /^file_[a-f0-9]{32}$/;
+
+  const fileIdOf = (reply: FastifyReply, raw: string): string | null => {
+    if (!FILE_ID.test(raw)) {
+      fail(reply, 'BROWSER_FILE_ID_INVALID', 'That is not a file id this platform issues.', 422);
+      return null;
+    }
+    return raw;
+  };
+
+  app.get<{ Params: { id: string } }>('/api/browser/sessions/:id/files', async (request, reply) => {
+    const owner = ownerOf(request);
+    if (owner === null) return refuse(reply);
+    const wait = filesLimiter.take(`browser:files:${owner}`);
+    if (wait > 0) return limited(reply, 'files', wait);
+    try {
+      return reply.send({ files: await browser.listFiles(owner, request.params.id) });
+    } catch (error) {
+      return failed(reply, error);
+    }
+  });
+
+  app.get<{ Params: { id: string; fileId: string } }>(
+    '/api/browser/sessions/:id/files/:fileId/metadata',
+    async (request, reply) => {
+      const owner = ownerOf(request);
+      if (owner === null) return refuse(reply);
+      const wait = filesLimiter.take(`browser:files:${owner}`);
+      if (wait > 0) return limited(reply, 'files', wait);
+      const fileId = fileIdOf(reply, request.params.fileId);
+      if (fileId === null) return reply;
+      try {
+        return reply.send({ file: await browser.fileMetadata(owner, request.params.id, fileId) });
+      } catch (error) {
+        return failed(reply, error);
+      }
+    },
+  );
+
+  app.get<{ Params: { id: string; fileId: string } }>(
+    '/api/browser/sessions/:id/files/:fileId',
+    async (request, reply) => {
+      const owner = ownerOf(request);
+      if (owner === null) return refuse(reply);
+      const wait = filesLimiter.take(`browser:download:${owner}`);
+      if (wait > 0) return limited(reply, 'download', wait);
+      const fileId = fileIdOf(reply, request.params.fileId);
+      if (fileId === null) return reply;
+      try {
+        const file = await browser.downloadFile(owner, request.params.id, fileId);
+        reply
+          .header('content-type', file.mediaType)
+          .header('content-disposition', `attachment; filename="${file.filename}"`)
+          .header('x-content-type-options', 'nosniff')
+          .header('cache-control', 'no-store');
+        if (file.bytes !== null) reply.header('content-length', String(file.bytes));
+        // Streamed, not buffered: an interrupted upstream ends the response rather than the process.
+        // An upstream failure ends this response; a client that disconnects cancels the engine
+        // request instead of leaving it writing into a dead socket.
+        file.stream.on('error', () => {
+          file.abort();
+          reply.raw.destroy();
+        });
+        reply.raw.on('close', () => {
+          if (!reply.raw.writableEnded) file.abort();
+        });
+        return reply.send(file.stream);
+      } catch (error) {
+        return failed(reply, error);
+      }
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    '/api/browser/sessions/:id/files',
+    async (request, reply) => {
+      const owner = ownerOf(request);
+      if (owner === null) return refuse(reply);
+      const wait = uploadLimiter.take(`browser:upload:${owner}`);
+      if (wait > 0) return limited(reply, 'upload', wait);
+      // Multipart is registered by the server; a test app that has not registered it refuses
+      // rather than guessing, which is the same fail-closed rule as identity.
+      const upload = request as FastifyRequest & {
+        file?: (options: {
+          limits: { fileSize: number; files: number };
+        }) => Promise<MultipartFile | undefined>;
+      };
+      if (typeof upload.file !== 'function') {
+        return fail(reply, 'BROWSER_UPLOAD_UNAVAILABLE', 'Uploads are not enabled here.', 503);
+      }
+      let part: MultipartFile | undefined;
+      try {
+        part = await upload.file({ limits: { fileSize: maxUploadBytes, files: 1 } });
+      } catch {
+        return fail(reply, 'BROWSER_UPLOAD_INVALID', 'That upload could not be read.', 400);
+      }
+      if (part === undefined) {
+        return fail(reply, 'BROWSER_UPLOAD_REQUIRED', 'Send the file as a multipart field.', 422);
+      }
+      let data: Buffer;
+      try {
+        data = await part.toBuffer();
+      } catch {
+        return fail(
+          reply,
+          'BROWSER_UPLOAD_TOO_LARGE',
+          `That file is larger than the ${maxUploadBytes} byte limit.`,
+          413,
+        );
+      }
+      if (part.file.truncated || data.byteLength > maxUploadBytes) {
+        return fail(
+          reply,
+          'BROWSER_UPLOAD_TOO_LARGE',
+          `That file is larger than the ${maxUploadBytes} byte limit.`,
+          413,
+        );
+      }
+      try {
+        const staged = await browser.uploadFile(owner, request.params.id, {
+          filename: part.filename,
+          contentType: part.mimetype,
+          data,
+        });
+        // Staged only. The browser upload action submits nothing on its own.
+        return reply.status(201).send({ file: staged, submitted: false });
+      } catch (error) {
+        return failed(reply, error);
+      }
+    },
+  );
 }

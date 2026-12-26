@@ -177,5 +177,8 @@
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.20.0",
     "vitest": "^3.0.5"
+  },
+  "dependencies": {
+    "@fastify/multipart": "^9.4.0"
   }
 }
