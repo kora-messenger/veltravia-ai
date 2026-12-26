@@ -411,14 +411,31 @@ class BrowserRuntime:
             raise BrowserError("BROWSER_SESSION_EXPIRED", "this session has expired")
         return session
 
+    def list(self, owner_ref: str) -> list[dict[str, Any]]:
+        """This owner's sessions, and only this owner's.
+
+        The key is the pair (owner, session id), so filtering by owner here is the same boundary
+        every other call uses rather than an extra check bolted on for listing.
+        """
+        return [
+            self._describe(session)
+            for (owner, _), session in sorted(self._sessions.items())
+            if owner == owner_ref
+        ]
+
     def describe(self, owner_ref: str, session_id: str) -> dict[str, Any]:
         session = self._sessions.get((owner_ref, session_id))
         if session is None or session.closed:
             raise BrowserError("BROWSER_SESSION_NOT_FOUND", "no such session")
+        return self._describe(session)
+
+    def _describe(self, session: _Session) -> dict[str, Any]:
         return {
             "session_id": session.session_id,
             "owner_ref": session.owner_ref,
-            "status": "paused" if session.paused else "active",
+            "status": "closed" if session.closed else "paused" if session.paused else "active",
+            "paused": session.paused,
+            "closed": session.closed,
             "url": session.page.url,
             "actions": session.actions,
             "max_actions": session.policy.max_session_seconds and session.policy.max_actions,

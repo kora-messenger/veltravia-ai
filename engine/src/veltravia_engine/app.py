@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
 
+from .browser_api import register_browser_routes
 from .contracts import CONTRACT_VERSION, AgentRequest, AgentResponse
 from .orchestrator import ENGINE_VERSION, Orchestrator
 from .providers import ProviderSettings, build_provider
@@ -141,6 +142,9 @@ def create_app(env: Mapping[str, str] | None = None) -> FastAPI:
             )
         event.set()
         return JSONResponse({"cancelled": True})
+
+    # The browser routes reuse this app's token gate rather than carrying their own.
+    register_browser_routes(app, require_token=require_token)
 
     return app
 
