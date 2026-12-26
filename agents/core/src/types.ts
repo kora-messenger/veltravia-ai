@@ -11,6 +11,7 @@ export const ORCHESTRATION_CONTRACT_VERSION = '1.0';
 export const AGENT_IDS = [
   'primary',
   'research',
+  'browser',
   'coding',
   'testing',
   'data_analysis',
@@ -24,6 +25,7 @@ export type AgentId = (typeof AGENT_IDS)[number];
 
 export const TASK_TYPES = [
   'research',
+  'browser',
   'coding',
   'testing',
   'data_analysis',
@@ -69,12 +71,28 @@ export const AGENT_TOOL_CATALOGUE = [
   'project.write',
   'tests.run',
   'documents.read',
+  /*
+   * Step 81, Slice 7: the browser specialist's tools. `read` covers navigation and inspection,
+   * `act` covers clicking, typing and filling a form (never submitting it), `screenshot` captures,
+   * and the two file tools move bytes in one direction each.
+   */
+  'browser.read',
+  'browser.act',
+  'browser.screenshot',
+  'browser.download',
+  'browser.upload',
 ] as const;
 
 export type AgentTool = (typeof AGENT_TOOL_CATALOGUE)[number];
 
 /** Tools whose use changes something outside the orchestration and needs the owner's consent. */
-export const APPROVAL_REQUIRED_TOOLS: readonly AgentTool[] = ['project.write', 'tests.run'];
+export const APPROVAL_REQUIRED_TOOLS: readonly AgentTool[] = [
+  'project.write',
+  'tests.run',
+  // Acting on a page or sending a staged file to a site is the owner's decision.
+  'browser.act',
+  'browser.upload',
+];
 
 export interface OrchestrationLimits {
   readonly maxAgents: number;

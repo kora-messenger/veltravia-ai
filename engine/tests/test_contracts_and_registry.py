@@ -6,6 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from veltravia_engine.contracts import CONTRACT_VERSION, AgentRequest, ExecutionContext
+from veltravia_engine.orchestrator import APPROVAL_TOOLS
 from veltravia_engine.registry import AGENT_REGISTRY, PRIMARY_AGENT_ID, AgentRegistry
 
 
@@ -50,11 +51,12 @@ def test_memory_block_is_bounded_and_carried_as_data() -> None:
         ExecutionContext(memory_block="m" * 9_000)
 
 
-def test_the_registry_holds_the_eight_specialists_and_a_primary() -> None:
+def test_the_registry_holds_the_nine_specialists_and_a_primary() -> None:
     ids = {descriptor.id for descriptor in AGENT_REGISTRY.descriptors_document()}
     assert ids == {
         PRIMARY_AGENT_ID,
         "research",
+        "browser",
         "coding",
         "testing",
         "data_analysis",
@@ -114,3 +116,35 @@ def test_a_duplicate_agent_id_is_refused() -> None:
         AgentRegistry((AGENT_REGISTRY.get("coding"), AGENT_REGISTRY.get("coding")))
     with pytest.raises(ValueError):
         AGENT_REGISTRY.register(AGENT_REGISTRY.get("coding"))
+
+
+def test_the_browser_specialist_declares_the_browser_task_type_and_tools() -> None:
+    descriptor = AGENT_REGISTRY.get("browser")
+    assert descriptor.task_types == ("browser",)
+    assert set(descriptor.tools) == {
+        "browser.read",
+        "browser.act",
+        "browser.screenshot",
+        "browser.download",
+        "browser.upload",
+    }
+    # A browser task needs the task, not the owner's project or memory.
+    assert descriptor.context_access == "task"
+    assert descriptor.available is True
+
+
+def test_the_browser_specialist_cannot_write_the_project_or_run_tests() -> None:
+    tools = set(AGENT_REGISTRY.get("browser").tools)
+    assert "project.write" not in tools
+    assert "tests.run" not in tools
+    assert "documents.read" not in tools
+
+
+def test_browser_tools_that_change_the_outside_world_require_approval() -> None:
+    # Reading a page and capturing it are not the owner's decision; acting on a page and sending a
+    # file to a site are.
+    assert "browser.act" in APPROVAL_TOOLS
+    assert "browser.upload" in APPROVAL_TOOLS
+    assert "browser.read" not in APPROVAL_TOOLS
+    assert "browser.screenshot" not in APPROVAL_TOOLS
+    assert "browser.download" not in APPROVAL_TOOLS

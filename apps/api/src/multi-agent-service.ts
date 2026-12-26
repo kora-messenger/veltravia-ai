@@ -146,6 +146,12 @@ export interface CreateMultiAgentServiceOptions {
 const AGENT_DESCRIPTORS: readonly AgentDescriptor[] = [
   ['primary', 'Primary Agent', ['general'], ['documents.read', 'project.read']],
   ['research', 'Research Agent', ['research'], ['documents.read', 'project.read']],
+  [
+    'browser',
+    'Browser Agent',
+    ['browser'],
+    ['browser.read', 'browser.act', 'browser.screenshot', 'browser.download', 'browser.upload'],
+  ],
   ['coding', 'Coding Agent', ['coding'], ['project.read', 'project.write', 'tests.run']],
   ['testing', 'Testing Agent', ['testing'], ['project.read', 'tests.run']],
   ['data_analysis', 'Data Analysis Agent', ['data_analysis'], ['documents.read', 'project.read']],

@@ -94,6 +94,7 @@ const VERIFICATION: readonly VerificationState[] = [
 
 const TASK_TYPE: readonly TaskType[] = [
   'research',
+  'browser',
   'coding',
   'testing',
   'data_analysis',

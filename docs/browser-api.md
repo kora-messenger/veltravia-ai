@@ -66,3 +66,11 @@ are buffered up to the configured ceiling because the engine endpoint takes a wh
 bounded by configuration, not by memory available. The platform's tests for these routes use an
 injected engine port; the real-engine transfer paths are covered by the Python suite, not by these
 tests.
+
+## Delegation to the browser specialist
+
+The multi-agent registry declares a `browser` specialist for the `browser` task type with the tools
+`browser.read`, `browser.act`, `browser.screenshot`, `browser.download` and `browser.upload`. It
+reaches the browser only through the routes in this document, using owner-scoped sessions, the
+existing domain allowlist, the engine's risk classification and the owner's approval flow. See
+`docs/multi-agent-orchestration.md` for the descriptor, the grant ceiling and the approval rules.

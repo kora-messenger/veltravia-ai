@@ -26,6 +26,7 @@ CONTRACT_VERSION = "1.0"
 
 TaskType = Literal[
     "research",
+    "browser",
     "coding",
     "testing",
     "data_analysis",

@@ -49,7 +49,7 @@ approvals, events, errors), `DelegatedTask`, `TaskOutcome`, `UsageReport`,
 
 ## The agent registry
 
-Eight specialists plus the primary agent, each a descriptor: identity, name, version, task
+Nine specialists plus the primary agent, each a descriptor: identity, name, version, task
 types, declared tools, context access, token and time limits, retry limit, model preference,
 structured-output requirement and availability.
 
@@ -193,3 +193,53 @@ Environment: `VELTRAVIA_ENGINE_URL`, `VELTRAVIA_ENGINE_TOKEN` (TypeScript side);
   a correctness proof, and the offline provider's results are always reported as unverified.
 - No streaming progress: the UI shows the recorded state after each request, not a live feed.
 - Only two providers ship, and no live model call is part of CI.
+
+## The browser specialist (Step 81, Slice 7)
+
+`browser` is a specialist like any other: a descriptor in the same registry, chosen by the same
+selection step, granted tools from the same closed catalogue. Nothing about it is a second
+orchestrator, a second registry or a second browser engine.
+
+| Field | Value |
+| --- | --- |
+| id | `browser` |
+| task type | `browser` (a new value in the closed `TaskType` vocabulary, mirrored in TypeScript) |
+| capabilities | navigate, inspect, interact, capture, transfer_files |
+| tools | `browser.read`, `browser.act`, `browser.screenshot`, `browser.download`, `browser.upload` |
+| context access | `task` - a browser task needs the task, not the owner's project or memory |
+| limits | 6,000 tokens, 300 s, 1 retry |
+| availability | available, and refused rather than substituted if it ever is not |
+
+**Delegation.** The request's words choose the intent. `browser` is an intent template
+(`("browser", ("browser", "review"))`) with its own keyword set, so an instruction that mentions a
+browser, a website, a URL, a screenshot or filling a form is planned as browser work and given to
+this specialist. A specialist cannot delegate further, so depth stays at 1.
+
+**Tool grants.** The caller's `allowed_tools` is the ceiling. The orchestrator grants only the
+intersection of the agent's declared tools and the caller's allowance, so a browser specialist with
+no browser grant gets no browser task and a `TOOL_NOT_ALLOWED` error naming what was withheld. It
+never declares `project.write`, `tests.run` or `documents.read`, so it cannot widen its own reach.
+
+**Approvals.** `browser.act` (clicking, typing, filling a form) and `browser.upload` (sending a
+staged file to a site) are in `APPROVAL_TOOLS` / `APPROVAL_REQUIRED_TOOLS` on both sides. Reading,
+inspecting, capturing and downloading are not, because they change nothing outside the platform.
+The specialist cannot approve its own action: approval is the owner's, through the existing browser
+approval flow, and a form is never submitted automatically.
+
+**Credits.** Browser work is billed per operation by Slice 6 (`apps/api/src/browser-billing.ts`)
+against the existing Integration Credits. Orchestration does not add a second charge: the plan's
+credit estimate is the orchestration allowance, and each executed browser operation settles its own
+hold. A held or uncertain reservation stays held for reconciliation rather than being reported as
+charged.
+
+**Monitoring.** The specialist's work is recorded with the Step 80 browser events already emitted by
+the browser service (`browser.session.*`, `browser.action.*`, `browser.policy.*`) plus the shared
+`approval.requested` / `approval.granted` / `approval.rejected` with source `browser`. No page text,
+form values, cookies, headers or file contents are recorded.
+
+**Limitations, stated honestly.** Registration and selection are implemented and tested in the
+registry and the orchestrator. There is no production identity provider (owner routes answer 409
+`AGENT_IDENTITY_UNAVAILABLE`), no production Python engine host and no production provider key, so a
+real end-to-end delegated browser run cannot be executed on this deployment. Screenshot bytes are
+still not returned to the caller, the verify action still drops its `expect` value, and file
+transfers are not metered.

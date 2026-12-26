@@ -298,9 +298,9 @@ describe('orchestration routes', () => {
     expect(capabilities.statusCode).toBe(200);
     const body = capabilities.json() as { capabilities: { enabled: boolean; agents: unknown[] } };
     expect(body.capabilities.enabled).toBe(false);
-    expect(body.capabilities.agents).toHaveLength(9);
+    expect(body.capabilities.agents).toHaveLength(10);
     const agents = await app.inject({ method: 'GET', url: '/api/orchestrations/agents' });
-    expect((agents.json() as { agents: unknown[] }).agents).toHaveLength(9);
+    expect((agents.json() as { agents: unknown[] }).agents).toHaveLength(10);
   });
 
   it('fails every owner route closed', async () => {

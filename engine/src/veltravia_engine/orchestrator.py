@@ -59,9 +59,19 @@ SYSTEM_PREAMBLE = (
     "not do."
 )
 
-APPROVAL_TOOLS = frozenset({"project.write", "tests.run"})
+APPROVAL_TOOLS = frozenset(
+    {
+        "project.write",
+        "tests.run",
+        # Step 81, Slice 7: a browser tool that changes something outside the platform - acting on
+        # a page or sending a staged file to a site - is the owner's decision, not the agent's.
+        "browser.act",
+        "browser.upload",
+    }
+)
 
 INTENT_TEMPLATES: tuple[tuple[str, tuple[TaskType, ...]], ...] = (
+    ("browser", ("browser", "review")),
     ("security", ("security", "review")),
     ("code", ("coding", "testing", "review")),
     ("test", ("testing", "review")),
@@ -72,6 +82,19 @@ INTENT_TEMPLATES: tuple[tuple[str, tuple[TaskType, ...]], ...] = (
 )
 
 INTENT_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "browser": (
+        "browser",
+        "browse",
+        "website",
+        "web page",
+        "webpage",
+        "navigate",
+        "screenshot",
+        "log in to",
+        "fill the form",
+        "click",
+        "url",
+    ),
     "security": ("security", "vulnerab", "privacy", "leak", "audit"),
     "code": ("implement", "refactor", "fix", "bug", "code", "function", "endpoint", "api"),
     "test": ("test", "coverage", "verify", "regression"),
@@ -224,6 +247,7 @@ INTENT_TEMPLATES_BY_INTENT: dict[str, tuple[TaskType, ...]] = {
 def _title_for(task_type: TaskType, instruction: str) -> str:
     label = {
         "research": "Gather the facts",
+        "browser": "Drive the browser",
         "coding": "Implement the change",
         "testing": "Test and verify",
         "data_analysis": "Analyse the data",

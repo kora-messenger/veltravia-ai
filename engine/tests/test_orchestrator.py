@@ -307,3 +307,37 @@ def test_memory_reaches_only_an_agent_that_declares_memory_access() -> None:
         request(instruction="say hello", context={"memory_block": "OWNER_MEMORY"}),
     )
     assert any("OWNER_MEMORY" in prompt for prompt in captured)
+
+
+BROWSER_TASK = "open the website in the browser and screenshot the pricing page"
+
+
+def test_a_browser_instruction_is_delegated_to_the_browser_specialist() -> None:
+    """The primary agent recognises browser work from the request, not from a hard-coded caller."""
+    orchestrator = Orchestrator(OfflineProvider())
+    response = run(
+        orchestrator,
+        request(instruction=BROWSER_TASK, allowed_tools=("browser.read", "browser.screenshot")),
+    )
+    assert "browser" in response.plan.agent_ids
+    browser_tasks = [task for task in response.plan.tasks if task.agent_id == "browser"]
+    assert browser_tasks, response.plan.tasks
+    for task in browser_tasks:
+        assert set(task.required_tools) <= {"browser.read", "browser.screenshot"}
+
+
+def test_the_browser_specialist_never_expands_its_callers_grants() -> None:
+    """A caller that granted no browser tool gets no browser work, and is told why."""
+    orchestrator = Orchestrator(OfflineProvider())
+    response = run(
+        orchestrator,
+        request(instruction=BROWSER_TASK, allowed_tools=("project.read",)),
+    )
+    granted = {
+        tool
+        for task in response.plan.tasks
+        for tool in task.required_tools
+        if tool.startswith("browser.")
+    }
+    assert granted == set()
+    assert any(error.code == "TOOL_NOT_ALLOWED" for error in response.errors)

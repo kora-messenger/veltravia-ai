@@ -19,6 +19,33 @@ def _descriptor(**kwargs: object) -> AgentDescriptor:
 
 BUILTIN_AGENTS: tuple[AgentDescriptor, ...] = (
     _descriptor(
+        id="browser",
+        name="Browser Agent",
+        description=(
+            "Drives one owner-scoped browser session: navigates authorized sites, inspects pages, "
+            "acts on permitted elements without submitting forms, and reports only what the "
+            "engine actually observed."
+        ),
+        version="1.0.0",
+        task_types=("browser",),
+        capabilities=("navigate", "inspect", "interact", "capture", "transfer_files"),
+        tools=(
+            "browser.read",
+            "browser.act",
+            "browser.screenshot",
+            "browser.download",
+            "browser.upload",
+        ),
+        # A browser task needs the task itself, not the project's files.
+        context_access="task",
+        max_tokens=6_000,
+        timeout_seconds=300,
+        max_retries=1,
+        model_preference="general",
+        requires_structured_output=True,
+        available=True,
+    ),
+    _descriptor(
         id="research",
         name="Research Agent",
         description="Gathers and summarises information from authorized documents and the project.",
