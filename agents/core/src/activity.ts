@@ -60,6 +60,26 @@ export const ACTIVITY_EVENT_TYPES = [
   'credits.reserved',
   'credits.committed',
   'credits.released',
+  // Browser automation (Step 81). A browser run is not an orchestration, but it is the same
+  // kind of fact, so it belongs in the same append-only stream rather than a second one.
+  'browser.session.created',
+  'browser.session.closed',
+  'browser.navigation.started',
+  'browser.navigation.completed',
+  'browser.page.inspected',
+  'browser.element.clicked',
+  'browser.element.typed',
+  'browser.form.filled',
+  'browser.page.scrolled',
+  'browser.screenshot.captured',
+  'browser.action.verified',
+  'browser.session.paused',
+  'browser.session.resumed',
+  'browser.file.downloaded',
+  'browser.file.uploaded',
+  'browser.policy.refused',
+  'browser.action.timed_out',
+  'browser.action.failed',
 ] as const;
 
 export type ActivityEventType = (typeof ACTIVITY_EVENT_TYPES)[number];
@@ -68,6 +88,38 @@ const EVENT_TYPE_SET: ReadonlySet<string> = new Set(ACTIVITY_EVENT_TYPES);
 
 export function isActivityEventType(value: string): value is ActivityEventType {
   return EVENT_TYPE_SET.has(value);
+}
+
+/**
+ * The browser subset of the vocabulary.
+ *
+ * Browser approvals deliberately reuse `approval.requested`, `approval.granted` and
+ * `approval.rejected` with `source: 'browser'` instead of a parallel trio: an approval is one
+ * kind of event whether an agent or a page interaction needs it.
+ */
+export const BROWSER_ACTIVITY_EVENT_TYPES = [
+  'browser.session.created',
+  'browser.session.closed',
+  'browser.navigation.started',
+  'browser.navigation.completed',
+  'browser.page.inspected',
+  'browser.element.clicked',
+  'browser.element.typed',
+  'browser.form.filled',
+  'browser.page.scrolled',
+  'browser.screenshot.captured',
+  'browser.action.verified',
+  'browser.session.paused',
+  'browser.session.resumed',
+  'browser.file.downloaded',
+  'browser.file.uploaded',
+  'browser.policy.refused',
+  'browser.action.timed_out',
+  'browser.action.failed',
+] as const satisfies readonly ActivityEventType[];
+
+export function isBrowserActivityEventType(value: string): boolean {
+  return (BROWSER_ACTIVITY_EVENT_TYPES as readonly string[]).includes(value);
 }
 
 /** One stored activity event, in the shape the database holds. */
@@ -119,6 +171,24 @@ export const SAFE_ACTIVITY_KEYS: ReadonlySet<string> = new Set([
   'source',
   'engine_version',
   'contract_version',
+  // Browser metadata (Step 81). A host is not a URL: the path and query are dropped, because a
+  // query string is where tokens, search terms and account ids travel.
+  'session_id',
+  'action',
+  'risk',
+  'host',
+  'scheme',
+  'path_length',
+  'query_present',
+  'http_status',
+  'element_role',
+  'selector_present',
+  'field_count',
+  'bytes',
+  'content_type',
+  'file_extension',
+  'viewport_width',
+  'viewport_height',
 ]);
 
 const SECRET_SHAPED =
@@ -148,6 +218,34 @@ export function redactActivityMetadata(
     clean[key] = redacted;
   }
   return clean;
+}
+
+/**
+ * The safe description of where a browser action pointed.
+ *
+ * Only the host survives, plus the shape of the rest: how long the path was and whether a query
+ * string existed. That is enough to read a timeline and useless to anyone hoping to recover a
+ * token or a search term from monitoring.
+ */
+export function browserTargetMetadata(
+  url: string | null | undefined,
+): Record<string, string | number | boolean> {
+  if (typeof url !== 'string' || url.trim() === '') return {};
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return { scheme: 'invalid' };
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { scheme: parsed.protocol.replace(':', '') };
+  }
+  return {
+    scheme: parsed.protocol.replace(':', ''),
+    host: parsed.hostname.toLowerCase(),
+    path_length: parsed.pathname.length,
+    query_present: parsed.search !== '',
+  };
 }
 
 /**

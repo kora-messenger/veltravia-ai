@@ -146,4 +146,51 @@ describeDb('agent activity store (PostgreSQL)', () => {
       database.query('update agent_activity_purges set deleted = 0 where owner_ref = $1', [OWNER]),
     ).rejects.toThrow(/rejected the operation/);
   });
+
+  it('stores a browser event and reads it back owner-scoped, append-only', async () => {
+    const session = `session_${SUFFIX}`;
+    const records = toActivityRecords({
+      ownerRef: OWNER,
+      orchestrationId: session,
+      events: [
+        {
+          schema_version: '1',
+          event_id: `${session}:1`,
+          orchestration_id: session,
+          correlation_id: session,
+          sequence: 1,
+          type: 'browser.navigation.completed',
+          at: '2026-12-26T10:00:00.000Z',
+          duration_ms: 240,
+          metadata: {
+            session_id: session,
+            host: 'shop.example.com',
+            page_html: '<html>private</html>',
+            cookies: 'session=abc123',
+          },
+        },
+      ],
+    });
+    expect(await stores.agentActivity.append(records)).toBe(1);
+
+    const rows = await stores.agentActivity.list({ ownerRef: OWNER, orchestrationId: session });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.type).toBe('browser.navigation.completed');
+    expect(rows[0]?.durationMs).toBe(240);
+    expect(rows[0]?.metadata).toEqual({ session_id: session, host: 'shop.example.com' });
+
+    // Another owner cannot see it, and the row cannot be rewritten.
+    expect(await stores.agentActivity.list({ ownerRef: OTHER, orchestrationId: session })).toEqual(
+      [],
+    );
+    await expect(
+      database.query(
+        `update agent_orchestration_events set type = 'tampered' where owner_ref = $1`,
+        [OWNER],
+      ),
+    ).rejects.toThrow(/rejected the operation/);
+
+    // A replay of the same engine response writes nothing new.
+    expect(await stores.agentActivity.append(records)).toBe(0);
+  });
 });
