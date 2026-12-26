@@ -33,14 +33,35 @@ Each event carries `event_id`, `orchestration_id`, `correlation_id`, `sequence`,
 and optionally `task_id`, `agent_id`, `duration_ms`, `error_code`, `metadata`, plus
 `schema_version` (`"1"`). `sequence` is per run, so ordering never depends on the clock.
 
-The vocabulary is closed (28 types, `ACTIVITY_EVENT_TYPES`). An unknown type is rejected at the
-route rather than stored, because a filter that silently matches nothing looks exactly like a quiet
-system.
+The vocabulary is closed (`ACTIVITY_EVENT_TYPES` in `agents/core/src/activity.ts`, mirrored by
+`engine/src/veltravia_engine/activity.py`). An unknown type is rejected at the route rather than
+stored, because a filter that silently matches nothing looks exactly like a quiet system.
+
+The list is maintained in both languages deliberately, and `engine/tests/test_activity_contract.py`
+reads the TypeScript source and fails when the two disagree, including order. Adding an event type
+therefore means editing both files, and the test is what makes forgetting one a red build instead
+of a gap nobody notices. No document repeats the count, because a count in prose is the first
+thing to go stale.
+
+Browser automation (Step 81) contributes `browser.*` types to the same stream: session lifecycle,
+navigation, inspection, clicks, typing, form fills, scrolling, screenshots, verification, pause and
+resume, file operations, and policy refusals, timeouts and failures. A browser run is recorded
+where an orchestration is, so one activity view shows both.
+
+**Approvals are not duplicated.** A browser approval is an `approval.requested`,
+`approval.granted` or `approval.rejected` event with `source: "browser"` in its metadata. There is
+no `browser.approval.*` type, and the contract test rejects one.
 
 ## Ingestion
 
 - Redaction happens at the engine's edge: allow-listed metadata keys only, credential-shaped
   values replaced, values truncated. A prompt is never placed in an event, so it cannot leak.
+- The allow-list is applied when the event is constructed, not only when it is recorded, so an
+  event built by a test or a new caller cannot carry page HTML, page text, form values, cookies,
+  authorization headers, file contents or a URL query string into storage either.
+- A browser event may name a host, a scheme, a path length, whether a query string existed, a
+  status code, an element role, a field count and a byte count. It may not carry the URL itself:
+  the query string is where a token or a search term hides.
 - `(owner_ref, orchestration_id, sequence)` is unique, so a replayed engine response inserts
   nothing. `append` reports how many rows were actually written.
 - A malformed response never reaches the database, and an ingestion failure never touches the

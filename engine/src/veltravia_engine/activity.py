@@ -20,7 +20,7 @@ import re
 import time
 from typing import Any, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 ACTIVITY_SCHEMA_VERSION: Final = "1"
 
@@ -54,6 +54,26 @@ ACTIVITY_EVENT_TYPES: Final = (
     "credits.reserved",
     "credits.committed",
     "credits.released",
+    # Browser automation (Step 81). Same vocabulary, not a second stream: a browser run is
+    # recorded where an orchestration is, so one activity view can show both.
+    "browser.session.created",
+    "browser.session.closed",
+    "browser.navigation.started",
+    "browser.navigation.completed",
+    "browser.page.inspected",
+    "browser.element.clicked",
+    "browser.element.typed",
+    "browser.form.filled",
+    "browser.page.scrolled",
+    "browser.screenshot.captured",
+    "browser.action.verified",
+    "browser.session.paused",
+    "browser.session.resumed",
+    "browser.file.downloaded",
+    "browser.file.uploaded",
+    "browser.policy.refused",
+    "browser.action.timed_out",
+    "browser.action.failed",
 )
 
 ActivityEventType = Literal[
@@ -85,7 +105,32 @@ ActivityEventType = Literal[
     "credits.reserved",
     "credits.committed",
     "credits.released",
+    # Browser automation (Step 81). Same vocabulary, not a second stream: a browser run is
+    # recorded where an orchestration is, so one activity view can show both.
+    "browser.session.created",
+    "browser.session.closed",
+    "browser.navigation.started",
+    "browser.navigation.completed",
+    "browser.page.inspected",
+    "browser.element.clicked",
+    "browser.element.typed",
+    "browser.form.filled",
+    "browser.page.scrolled",
+    "browser.screenshot.captured",
+    "browser.action.verified",
+    "browser.session.paused",
+    "browser.session.resumed",
+    "browser.file.downloaded",
+    "browser.file.uploaded",
+    "browser.policy.refused",
+    "browser.action.timed_out",
+    "browser.action.failed",
 ]
+
+#: The browser subset. Kept for the parity test and for callers that need to filter.
+BROWSER_EVENT_TYPES: Final = frozenset(
+    name for name in ACTIVITY_EVENT_TYPES if name.startswith("browser.")
+)
 
 #: Keys that may carry a value. Anything else is dropped, so a caller cannot smuggle a prompt,
 #: a token or a document body into an event by inventing a key.
@@ -121,6 +166,24 @@ SAFE_METADATA_KEYS: Final = frozenset(
         "source",
         "engine_version",
         "contract_version",
+        # Browser metadata (Step 81). A host is not a URL: the path and query are dropped,
+        # because a query string is where a token or a search term usually hides.
+        "session_id",
+        "action",
+        "risk",
+        "host",
+        "scheme",
+        "path_length",
+        "query_present",
+        "http_status",
+        "element_role",
+        "selector_present",
+        "field_count",
+        "bytes",
+        "content_type",
+        "file_extension",
+        "viewport_width",
+        "viewport_height",
     }
 )
 
@@ -152,6 +215,16 @@ class ActivityEvent(BaseModel):
     duration_ms: int | None = Field(default=None, ge=0)
     error_code: str | None = Field(default=None, max_length=80)
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("metadata", mode="before")
+    @classmethod
+    def _only_safe_metadata(cls, value: Any) -> dict[str, Any]:
+        """Redact at construction, not only at the recorder.
+
+        The recorder already filters, but an event built directly (a test, a new caller) must
+        not be able to carry page HTML, a form value, a cookie or a header into storage.
+        """
+        return safe_metadata(value if isinstance(value, dict) else None)
 
 
 def redact_value(value: Any) -> Any:
