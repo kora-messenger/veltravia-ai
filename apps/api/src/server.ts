@@ -1313,6 +1313,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   registerBrowserRoutes(app, {
     browser: browserService,
     maxUploadBytes: Number(env.VELTRAVIA_BROWSER_MAX_UPLOAD_BYTES ?? '') || 8 * 1024 * 1024,
+    credits: integrationCreditService,
   });
 
   /*

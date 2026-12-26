@@ -13,6 +13,10 @@
 import type { MultipartFile } from '@fastify/multipart';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
+import { IntegrationCreditError } from '@veltravia/integration-credits-core';
+
+import { createBrowserBilling } from '../browser-billing.js';
+import type { IntegrationCreditService } from '../integration-credit-service.js';
 import { createRateLimiter } from '../rate-limit.js';
 import {
   BROWSER_ACTION_NAMES,
@@ -149,9 +153,15 @@ export function registerBrowserRoutes(
     readonly ownerOf?: (request: FastifyRequest) => string | null;
     /** Ceiling for one uploaded file. The engine enforces its own limit as well. */
     readonly maxUploadBytes?: number;
+    /**
+     * Step 81, Slice 6: the existing Integration Credit service. Absent, every operation runs and
+     * the response says plainly that nothing was accounted for rather than pretending it was free.
+     */
+    readonly credits?: IntegrationCreditService | null;
   },
 ): void {
   const { browser } = options;
+  const billing = createBrowserBilling(options.credits ?? null);
   const ownerOf = options.ownerOf ?? (() => null);
   const maxUploadBytes = options.maxUploadBytes ?? 8 * 1024 * 1024;
   const readLimiter = createRateLimiter({ max: 120, windowMs: 60_000 });
@@ -171,11 +181,41 @@ export function registerBrowserRoutes(
     if (error instanceof BrowserRuntimeError) {
       return fail(reply, error.code, error.message, error.status);
     }
+    /*
+     * Step 81, Slice 6: a refusal to pay, a duplicate in flight and a failure that released its
+     * hold all come back through the existing credit error, with the billing summary attached so
+     * the workspace can say what happened to the credits as well as to the action.
+     */
+    if (error instanceof IntegrationCreditError) {
+      return reply.status(error.status).send({
+        error: {
+          code: error.code,
+          message: error.message,
+          ...(Object.keys(error.details).length === 0 ? {} : { details: error.details }),
+        },
+      });
+    }
     return fail(reply, 'BROWSER_FAILED', 'The browser operation could not be completed.', 502);
   };
 
   app.get('/api/browser/capabilities', async (_request, reply) => {
     return reply.send({ capabilities: browser.capabilities() });
+  });
+
+  /*
+   * What each browser operation costs on this account, before anything runs. Read-only, free, and
+   * scoped to the caller: the prices come from the existing policy table, not from this file.
+   */
+  app.get('/api/browser/costs', async (request, reply) => {
+    const owner = ownerOf(request);
+    if (owner === null) return refuse(reply);
+    try {
+      return reply.send({
+        billing: { configured: billing.enabled, operations: await billing.costs(owner) },
+      });
+    } catch (error) {
+      return failed(reply, error);
+    }
   });
 
   app.post('/api/browser/sessions', async (request, reply) => {
@@ -286,7 +326,25 @@ export function registerBrowserRoutes(
       const action = actionOf(payload, reply);
       if (action === null) return reply;
       try {
-        return reply.send({ result: await browser.act(owner, request.params.id, action) });
+        const billed = await billing.run(
+          {
+            ownerRef: owner,
+            sessionId: request.params.id,
+            operation: action.action,
+            correlationId: action.correlationId ?? null,
+            requestId: action.correlationId ?? null,
+          },
+          () => browser.act(owner, request.params.id, action),
+          (result) => {
+            if (result.status === 'completed') return 'executed';
+            if (result.status === 'refused' || result.status === 'awaiting_approval') {
+              return 'not-executed';
+            }
+            // A status this build does not know is not evidence that the page was touched.
+            return 'uncertain';
+          },
+        );
+        return reply.send({ result: billed.result, billing: billed.billing });
       } catch (error) {
         return failed(reply, error);
       }
