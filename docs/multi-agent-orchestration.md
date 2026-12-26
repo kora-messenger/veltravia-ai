@@ -200,15 +200,15 @@ Environment: `VELTRAVIA_ENGINE_URL`, `VELTRAVIA_ENGINE_TOKEN` (TypeScript side);
 selection step, granted tools from the same closed catalogue. Nothing about it is a second
 orchestrator, a second registry or a second browser engine.
 
-| Field | Value |
-| --- | --- |
-| id | `browser` |
-| task type | `browser` (a new value in the closed `TaskType` vocabulary, mirrored in TypeScript) |
-| capabilities | navigate, inspect, interact, capture, transfer_files |
-| tools | `browser.read`, `browser.act`, `browser.screenshot`, `browser.download`, `browser.upload` |
-| context access | `task` - a browser task needs the task, not the owner's project or memory |
-| limits | 6,000 tokens, 300 s, 1 retry |
-| availability | available, and refused rather than substituted if it ever is not |
+| Field          | Value                                                                                     |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| id             | `browser`                                                                                 |
+| task type      | `browser` (a new value in the closed `TaskType` vocabulary, mirrored in TypeScript)       |
+| capabilities   | navigate, inspect, interact, capture, transfer_files                                      |
+| tools          | `browser.read`, `browser.act`, `browser.screenshot`, `browser.download`, `browser.upload` |
+| context access | `task` - a browser task needs the task, not the owner's project or memory                 |
+| limits         | 6,000 tokens, 300 s, 1 retry                                                              |
+| availability   | available, and refused rather than substituted if it ever is not                          |
 
 **Delegation.** The request's words choose the intent. `browser` is an intent template
 (`("browser", ("browser", "review"))`) with its own keyword set, so an instruction that mentions a

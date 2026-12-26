@@ -20,3 +20,8 @@ coverage/
 
 # TypeScript incremental caches
 *.tsbuildinfo
+
+# Python test caches (pytest writes these; prettier reads .gitignore, so without this
+# entry a local Python run makes `npm run lint` fail on a generated README).
+__pycache__/
+.pytest_cache/
