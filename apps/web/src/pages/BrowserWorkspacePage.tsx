@@ -22,6 +22,7 @@ import {
   decideBrowserApproval,
   downloadBrowserFile,
   getBrowserCapabilities,
+  getBrowserCosts,
   getBrowserSession,
   listBrowserApprovals,
   listBrowserFiles,
@@ -35,6 +36,8 @@ import {
   type BrowserCapabilities,
   type BrowserFileView,
   type BrowserSessionView,
+  type BrowserBillingSummary,
+  type BrowserCosts,
 } from '../api/browser';
 import { Badge, Button, EmptyState, ErrorState, Input, Spinner } from '../components/ui';
 
@@ -52,7 +55,7 @@ type ActionKind =
   'navigate' | 'inspect' | 'click' | 'type' | 'fill' | 'scroll' | 'screenshot' | 'verify';
 
 const ACTION_NAMES: Readonly<Record<ActionKind, string>> = {
-  navigate: 'browser.page.navigate',
+  navigate: 'browser.navigate',
   inspect: 'browser.page.inspect',
   click: 'browser.element.click',
   type: 'browser.element.type',
@@ -91,6 +94,32 @@ const isExpired = (approval: BrowserApprovalView, now: number): boolean => {
 const identityMessage =
   'This deployment cannot prove who is asking, so browser work is refused rather than faked.';
 
+/**
+ * One line about credits, in the words the backend's `billing` object supports.
+ *
+ * A released reservation is never described as a charge, and a hold that is still open is never
+ * described as settled: each outcome says only what actually happened.
+ */
+function billingLine(billing: BrowserBillingSummary): string {
+  switch (billing.outcome) {
+    case 'charged':
+      return `Charged ${billing.chargedCredits} Integration Credits.`;
+    case 'released':
+      return billing.releasedCredits > 0
+        ? `No charge: ${billing.releasedCredits} Integration Credits were released because the action did not run.`
+        : 'No charge: the reservation was released because the action did not run.';
+    case 'held':
+    case 'uncertain':
+      return `Billing is pending: the operation may have executed, so its ${billing.estimateCredits} Integration Credits stay held until reconciliation. Nothing has been charged.`;
+    case 'not-billable':
+      return 'No Integration Credits are charged for this operation.';
+    default:
+      return `The service reported a billing outcome this page does not recognise${
+        billing.reason === null ? '' : `: ${billing.reason}`
+      }.`;
+  }
+}
+
 export function BrowserWorkspacePage(): React.JSX.Element {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [capabilities, setCapabilities] = useState<BrowserCapabilities | null>(null);
@@ -109,6 +138,10 @@ export function BrowserWorkspacePage(): React.JSX.Element {
   const [expectText, setExpectText] = useState('');
   const [result, setResult] = useState<BrowserActionView | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [costs, setCosts] = useState<BrowserCosts | null>(null);
+  const [costsError, setCostsError] = useState<string | null>(null);
+  const [billing, setBilling] = useState<BrowserBillingSummary | null>(null);
+  const [billingBlock, setBillingBlock] = useState<string | null>(null);
   const [approvals, setApprovals] = useState<readonly BrowserApprovalView[]>([]);
   const [files, setFiles] = useState<readonly BrowserFileView[]>([]);
   const [filesError, setFilesError] = useState<string | null>(null);
@@ -117,12 +150,31 @@ export function BrowserWorkspacePage(): React.JSX.Element {
   const [now, setNow] = useState(() => Date.now());
   const picker = useRef<HTMLInputElement | null>(null);
 
+  const selectedCost = useMemo(
+    () => costs?.operations.find((entry) => entry.operationId === ACTION_NAMES[actionKind]) ?? null,
+    [costs, actionKind],
+  );
+
   const failure = useCallback((error: unknown): string => {
     if (error instanceof ApiError && error.code === IDENTITY_CODE) {
       setLoad({ kind: 'identity' });
       return identityMessage;
     }
     return errorMessage(error);
+  }, []);
+
+  /*
+   * What this account pays for each browser operation, from GET /api/browser/costs. The page never
+   * works a price out for itself: a failed or unreadable cost response leaves the estimate blank
+   * and says so, instead of showing a number nobody published.
+   */
+  const refreshCosts = useCallback(async () => {
+    try {
+      setCosts(await getBrowserCosts());
+      setCostsError(null);
+    } catch (error) {
+      setCostsError(errorMessage(error));
+    }
   }, []);
 
   const refreshSessions = useCallback(async () => {
@@ -146,6 +198,7 @@ export function BrowserWorkspacePage(): React.JSX.Element {
 
   useEffect(() => {
     let live = true;
+    void refreshCosts();
     void (async () => {
       try {
         const [caps, list] = await Promise.all([getBrowserCapabilities(), listBrowserSessions()]);
@@ -169,7 +222,7 @@ export function BrowserWorkspacePage(): React.JSX.Element {
     return () => {
       live = false;
     };
-  }, [loadSession]);
+  }, [loadSession, refreshCosts]);
 
   useEffect(() => {
     if (approvals.length === 0) return;
@@ -194,6 +247,9 @@ export function BrowserWorkspacePage(): React.JSX.Element {
     setCreateError(null);
     try {
       const created = await createBrowserSession(list);
+      setBilling(created.billing ?? null);
+      setBillingBlock(null);
+      void refreshCosts();
       await refreshSessions();
       setSelectedId(created.sessionId);
       await loadSession(created.sessionId);
@@ -283,9 +339,13 @@ export function BrowserWorkspacePage(): React.JSX.Element {
     }
     setBusy('action');
     setActionError(null);
+    setBillingBlock(null);
     try {
-      const view = await actInBrowser(session.sessionId, input);
+      const answer = await actInBrowser(session.sessionId, input);
+      const view = answer.action;
       setResult(view);
+      setBilling(answer.billing ?? null);
+      void refreshCosts();
       if (kind === 'screenshot') setCapturedAt(new Date().toISOString());
       const [detail, waiting] = await Promise.all([
         getBrowserSession(session.sessionId),
@@ -295,7 +355,25 @@ export function BrowserWorkspacePage(): React.JSX.Element {
       setAddress(detail.url ?? address);
       setApprovals(waiting);
     } catch (error) {
-      setActionError(failure(error));
+      if (error instanceof ApiError && String(error.code) === 'INSUFFICIENT_CREDITS') {
+        /*
+         * Refused before the engine was touched. Nothing ran, so nothing may read as success: the
+         * previous result is cleared, the session is left exactly as it was, and the message names
+         * the shortfall the cost list published.
+         */
+        const row = costs?.operations.find((entry) => entry.operationId === input.action) ?? null;
+        setResult(null);
+        setBilling(null);
+        setActionError(null);
+        setBillingBlock(
+          row !== null && row.shortfall > 0
+            ? `${errorMessage(error)} This action is short by ${row.shortfall} Integration Credits. The session is still open, so you can run it once your balance covers it.`
+            : `${errorMessage(error)} The session is still open, so you can run it once your balance covers it.`,
+        );
+        void refreshCosts();
+      } else {
+        setActionError(failure(error));
+      }
     } finally {
       setBusy(null);
     }
@@ -582,6 +660,46 @@ export function BrowserWorkspacePage(): React.JSX.Element {
                   </Button>
                 </div>
 
+                <div className="v-browser__billing" aria-live="polite">
+                  {costsError !== null ? (
+                    <p className="v-browser__muted">
+                      What this action costs is unavailable right now: {costsError}
+                    </p>
+                  ) : costs === null ? (
+                    <p className="v-browser__muted">Checking what this action costs...</p>
+                  ) : costs.configured === false ? (
+                    <p className="v-browser__muted">
+                      Credit accounting is not configured on this deployment, so no cost is shown
+                      for this action.
+                    </p>
+                  ) : selectedCost === null ? (
+                    <p className="v-browser__muted">
+                      No published cost for this action on your account.
+                    </p>
+                  ) : !selectedCost.billable ? (
+                    <p className="v-browser__muted">
+                      {selectedCost.label}: no Integration Credits are charged.
+                      {selectedCost.reason === null ? '' : ` ${selectedCost.reason}`}
+                    </p>
+                  ) : (
+                    <>
+                      <p className="v-browser__muted">
+                        {selectedCost.label}: estimated {selectedCost.estimateCredits} Integration
+                        Credits. AI token credits are counted separately.
+                      </p>
+                      <p
+                        className={
+                          selectedCost.affordable ? 'v-browser__muted' : 'v-browser__error'
+                        }
+                      >
+                        {selectedCost.affordable
+                          ? 'Your balance covers this action.'
+                          : `Your balance does not cover this action - short by ${selectedCost.shortfall} Integration Credits.`}
+                      </p>
+                    </>
+                  )}
+                </div>
+
                 {(actionKind === 'click' || actionKind === 'type') && (
                   <Input
                     aria-label="Element selector"
@@ -629,6 +747,12 @@ export function BrowserWorkspacePage(): React.JSX.Element {
 
                 {actionError !== null && <p className="v-browser__error">{actionError}</p>}
 
+                {billingBlock !== null && (
+                  <p className="v-browser__error" role="alert">
+                    {billingBlock}
+                  </p>
+                )}
+
                 {result !== null && (
                   <div className="v-browser__result" role="status">
                     <p>
@@ -643,6 +767,15 @@ export function BrowserWorkspacePage(): React.JSX.Element {
                     {result.approvalId !== null && (
                       <p className="v-browser__muted">
                         Waiting on approval {result.approvalId}. Nothing happens until you decide.
+                      </p>
+                    )}
+                    {billing !== null && (
+                      <p
+                        className={
+                          billing.outcome === 'charged' ? 'v-browser__muted' : 'v-browser__notice'
+                        }
+                      >
+                        {billingLine(billing)}
                       </p>
                     )}
                   </div>

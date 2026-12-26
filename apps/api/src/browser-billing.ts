@@ -41,7 +41,7 @@ export const BROWSER_INTEGRATION_ID = 'browser';
  */
 export const BROWSER_BILLING_OPERATIONS = [
   { id: 'session.create', billable: true, label: 'Start a browser session' },
-  { id: 'browser.page.navigate', billable: true, label: 'Navigate' },
+  { id: 'browser.navigate', billable: true, label: 'Navigate' },
   { id: 'browser.page.inspect', billable: true, label: 'Inspect the page' },
   { id: 'browser.element.click', billable: true, label: 'Click an element' },
   { id: 'browser.element.type', billable: true, label: 'Type text' },

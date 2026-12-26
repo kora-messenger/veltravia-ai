@@ -42,18 +42,29 @@ async function harness(funded = 500) {
   return { wallet, credits, billing, ownerRef, available };
 }
 
-const executed = { action: 'browser.page.navigate', status: 'completed' as const };
+const executed = { action: 'browser.navigate', status: 'completed' as const };
 const awaiting = { action: 'browser.element.click', status: 'awaiting_approval' as const };
 
 describe('browser billing: pricing table', () => {
   it('charges page actions and not platform reads', () => {
-    expect(browserOperationIsBillable('browser.page.navigate')).toBe(true);
+    expect(browserOperationIsBillable('browser.navigate')).toBe(true);
     expect(browserOperationIsBillable('browser.screenshot.capture')).toBe(true);
     expect(browserOperationIsBillable('session.create')).toBe(true);
     expect(browserOperationIsBillable('session.list')).toBe(false);
     expect(browserOperationIsBillable('approval.decide')).toBe(false);
     expect(browserOperationIsBillable('file.metadata')).toBe(false);
     expect(browserOperationIsBillable('browser.file.download')).toBe(false);
+  });
+
+  it('prices every action the engine actually exposes', async () => {
+    /*
+     * The engine's own names, imported rather than retyped: a price list keyed on a name the
+     * engine never sends would silently make every real action free.
+     */
+    const { BROWSER_ACTION_NAMES } = await import('./browser-service.js');
+    for (const name of BROWSER_ACTION_NAMES) {
+      expect(browserOperationIsBillable(name), `${name} must be billable`).toBe(true);
+    }
   });
 
   it('names every operation once', () => {
@@ -66,7 +77,7 @@ describe('browser billing: pricing table', () => {
     const estimate = await billing.estimate({
       ownerRef,
       sessionId: 'brs_1',
-      operation: 'browser.page.navigate',
+      operation: 'browser.navigate',
     });
     expect(estimate.billable).toBe(true);
     expect(estimate.estimateCredits).toBeGreaterThan(0);
@@ -88,7 +99,7 @@ describe('browser billing: lifecycle', () => {
     const { billing, ownerRef, available } = await harness();
     const before = await available();
     const run = await billing.run(
-      { ownerRef, sessionId: 'brs_1', operation: 'browser.page.navigate', correlationId: 'c1' },
+      { ownerRef, sessionId: 'brs_1', operation: 'browser.navigate', correlationId: 'c1' },
       async () => executed,
       () => 'executed',
     );
@@ -102,7 +113,7 @@ describe('browser billing: lifecycle', () => {
     let ran = false;
     await expect(
       billing.run(
-        { ownerRef, sessionId: 'brs_1', operation: 'browser.page.navigate' },
+        { ownerRef, sessionId: 'brs_1', operation: 'browser.navigate' },
         async () => {
           ran = true;
           return executed;
@@ -118,7 +129,7 @@ describe('browser billing: lifecycle', () => {
     const before = await available();
     await expect(
       billing.run(
-        { ownerRef, sessionId: 'brs_1', operation: 'browser.page.navigate' },
+        { ownerRef, sessionId: 'brs_1', operation: 'browser.navigate' },
         async () => {
           throw new Error('engine unavailable');
         },
@@ -203,7 +214,7 @@ describe('browser billing: idempotency', () => {
     const context = {
       ownerRef,
       sessionId: 'brs_1',
-      operation: 'browser.page.navigate',
+      operation: 'browser.navigate',
       correlationId: 'retry-1',
     };
     const first = await billing.run(
@@ -226,7 +237,7 @@ describe('browser billing: idempotency', () => {
     const context = {
       ownerRef,
       sessionId: 'brs_1',
-      operation: 'browser.page.navigate',
+      operation: 'browser.navigate',
       correlationId: 'concurrent-1',
     };
     const first = billing.run(
@@ -261,12 +272,12 @@ describe('browser billing: idempotency', () => {
       idempotencyKey: 'fund:other-owner:500',
     });
     const mine = await billing.run(
-      { ownerRef, sessionId: 'brs_1', operation: 'browser.page.navigate' },
+      { ownerRef, sessionId: 'brs_1', operation: 'browser.navigate' },
       async () => executed,
       () => 'executed',
     );
     const theirs = await billing.run(
-      { ownerRef: 'other-owner', sessionId: 'brs_1', operation: 'browser.page.navigate' },
+      { ownerRef: 'other-owner', sessionId: 'brs_1', operation: 'browser.navigate' },
       async () => executed,
       () => 'executed',
     );

@@ -256,3 +256,20 @@
     position: static;
   }
 }
+
+/*
+ * Billing for one action (Step 81, Slice 6). Quiet by default: the estimate sits under the action
+ * row, and a shortfall is the only part that raises its voice.
+ */
+.v-browser__billing {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #ded9d3;
+}
+
+.v-browser__billing p {
+  margin: 0;
+}

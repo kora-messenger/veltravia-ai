@@ -75,6 +75,54 @@ export interface BrowserActionInput {
   readonly approvalId?: string;
 }
 
+/**
+ * What the backend decided about credits for one operation (Step 81, Slice 6).
+ *
+ * The page never computes a price: every number here comes from the API's own `billing` object,
+ * and an operation that was not billed says so in its own words rather than showing a zero.
+ */
+export type BrowserBillingOutcome = 'charged' | 'released' | 'not-billable' | 'held' | 'uncertain';
+
+export interface BrowserBillingSummary {
+  readonly operationId: string;
+  readonly billable: boolean;
+  readonly estimateCredits: number;
+  readonly chargedCredits: number;
+  readonly releasedCredits: number;
+  readonly outcome: BrowserBillingOutcome | 'unknown';
+  readonly reason: string | null;
+}
+
+/** One row of `GET /api/browser/costs`: what this account pays for an operation. */
+export interface BrowserCostView {
+  readonly operationId: string;
+  readonly label: string;
+  readonly billable: boolean;
+  readonly estimateCredits: number;
+  readonly affordable: boolean;
+  readonly shortfall: number;
+  readonly reason: string | null;
+}
+
+export interface BrowserCosts {
+  /** False when this deployment has no credit service; the page says so rather than guessing. */
+  readonly configured: boolean;
+  readonly operations: readonly BrowserCostView[];
+}
+
+export interface BrowserActionResult {
+  readonly action: BrowserActionView;
+  readonly billing: BrowserBillingSummary | null;
+}
+
+/**
+ * A created session with what it cost. The session fields stay at the top level so existing
+ * callers keep working; `billing` is additive and null when the service sent none.
+ */
+export type BrowserSessionResult = BrowserSessionView & {
+  readonly billing: BrowserBillingSummary | null;
+};
+
 export interface BrowserCallOptions {
   readonly baseUrl?: string;
   readonly fetchImpl?: typeof fetch;
@@ -105,6 +153,40 @@ function strings(value: unknown): readonly string[] {
   return Array.isArray(value)
     ? value.filter((entry): entry is string => typeof entry === 'string')
     : [];
+}
+
+const BILLING_OUTCOMES = new Set(['charged', 'released', 'not-billable', 'held', 'uncertain']);
+
+function billingOf(raw: unknown): BrowserBillingSummary | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const value = raw as Record<string, unknown>;
+  const outcome = text(value['outcome']);
+  return {
+    operationId: text(value['operationId']) ?? '',
+    billable: flag(value['billable']),
+    estimateCredits: count(value['estimateCredits']) ?? 0,
+    chargedCredits: count(value['chargedCredits']) ?? 0,
+    releasedCredits: count(value['releasedCredits']) ?? 0,
+    outcome:
+      outcome !== null && BILLING_OUTCOMES.has(outcome)
+        ? (outcome as BrowserBillingOutcome)
+        : 'unknown',
+    reason: text(value['reason']),
+  };
+}
+
+function costOf(raw: unknown): BrowserCostView {
+  const value = record(raw);
+  if (typeof value['operationId'] !== 'string') throw malformed('a browser cost');
+  return {
+    operationId: value['operationId'],
+    label: text(value['label']) ?? value['operationId'],
+    billable: flag(value['billable']),
+    estimateCredits: count(value['estimateCredits']) ?? 0,
+    affordable: flag(value['affordable']),
+    shortfall: count(value['shortfall']) ?? 0,
+    reason: text(value['reason']),
+  };
 }
 
 function sessionOf(raw: unknown): BrowserSessionView {
@@ -189,7 +271,7 @@ export async function getBrowserCapabilities(
 export async function createBrowserSession(
   allowedDomains: readonly string[],
   options: BrowserCallOptions & { readonly maxActions?: number } = {},
-): Promise<BrowserSessionView> {
+): Promise<BrowserSessionResult> {
   const raw = record(
     await apiRequest<unknown>(`${BASE}/sessions`, {
       ...options,
@@ -200,7 +282,7 @@ export async function createBrowserSession(
       },
     }),
   );
-  return sessionOf(raw['session']);
+  return { ...sessionOf(raw['session']), billing: billingOf(raw['billing']) };
 }
 
 export async function listBrowserSessions(
@@ -226,7 +308,7 @@ export async function actInBrowser(
   sessionId: string,
   input: BrowserActionInput,
   options: BrowserCallOptions = {},
-): Promise<BrowserActionView> {
+): Promise<BrowserActionResult> {
   const raw = record(
     await apiRequest<unknown>(`${BASE}/sessions/${encodeURIComponent(sessionId)}/actions`, {
       ...options,
@@ -234,7 +316,20 @@ export async function actInBrowser(
       body: input,
     }),
   );
-  return actionOf(raw['action']);
+  /*
+   * The action route answers `{ result, billing }`. This used to read `action`, which the route
+   * has never sent, so every real call threw BROWSER_MALFORMED while the mocked tests passed.
+   */
+  return { action: actionOf(raw['result']), billing: billingOf(raw['billing']) };
+}
+
+/** What each browser operation costs on this account. Free to read, and free to call. */
+export async function getBrowserCosts(options: BrowserCallOptions = {}): Promise<BrowserCosts> {
+  const raw = record(await apiRequest<unknown>(`${BASE}/costs`, options));
+  const billing = record(raw['billing']);
+  const operations = billing['operations'];
+  if (!Array.isArray(operations)) throw malformed('a browser cost list');
+  return { configured: flag(billing['configured']), operations: operations.map(costOf) };
 }
 
 export async function listBrowserApprovals(
