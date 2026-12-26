@@ -209,6 +209,9 @@ class BrowserAction:
     fields: dict[str, str] = field(default_factory=dict)
     selector: str | None = None
     bytes_path: str | None = None
+    #: A file already staged in this owner's store. The runtime resolves it; no path crosses
+    #: the boundary, so a caller cannot point the browser at an arbitrary file.
+    file_id: str | None = None
     submits: bool = False
     personal_data: bool = False
     expect: dict[str, str] = field(default_factory=dict)
@@ -336,8 +339,9 @@ class ApprovalRegistry:
 class BrowserRuntime:
     """Owns the browser and the sessions, one isolated context per owner session."""
 
-    def __init__(self, *, executable_path: str | None = None) -> None:
+    def __init__(self, *, executable_path: str | None = None, files: Any = None) -> None:
         self._executable = executable_path or os.environ.get("VELTRAVIA_CHROME_PATH")
+        self._files = files
         self._playwright: Any = None
         self._browser: Any = None
         self._sessions: dict[tuple[str, str], _Session] = {}
@@ -535,9 +539,117 @@ class BrowserRuntime:
             observed=result.get("observed", {}),
         )
 
+    def files(self) -> Any:
+        """The store, or a refusal. A runtime with no store cannot transfer files."""
+        if self._files is None:
+            raise BrowserError(
+                "BROWSER_FILES_UNAVAILABLE", "this runtime was started without file storage"
+            )
+        return self._files
+
+    async def _download(self, session: _Session, action: BrowserAction) -> dict[str, Any]:
+        """Save a download the server names, then verify it before calling it saved."""
+        if not session.policy.allow_downloads:
+            raise BrowserError("BROWSER_DOWNLOADS_REFUSED", "this session may not save files")
+        store = self.files()
+        page = session.page
+        selector = action.selector or action.target
+        if action.url is None and not selector:
+            raise BrowserError(
+                "BROWSER_DOWNLOAD_TARGET", "a download needs a URL or a selector to click"
+            )
+        if action.url is not None:
+            check_url(session.policy, action.url)
+        try:
+            async with page.expect_download(timeout=20_000) as pending:
+                try:
+                    if action.url is not None:
+                        await page.goto(action.url, wait_until="domcontentloaded", timeout=20_000)
+                    else:
+                        await page.click(selector, timeout=10_000)
+                except BrowserError:
+                    raise
+                except Exception:  # noqa: BLE001 - starting a download aborts the navigation
+                    # Chromium reports the navigation as aborted whenever the response is an
+                    # attachment. The download event, awaited below, is the real outcome.
+                    pass
+            download = await pending.value
+        except BrowserError:
+            raise
+        except TimeoutError as error:
+            raise BrowserError(
+                "BROWSER_DOWNLOAD_TIMEOUT", "the page produced no file in time"
+            ) from error
+        except Exception as error:  # noqa: BLE001 - the page failed to produce a file
+            raise BrowserError(
+                "BROWSER_DOWNLOAD_FAILED", f"no file arrived: {type(error).__name__}"
+            ) from error
+        # The suggested name is only a hint: the extension is taken from it, the name is not.
+        file_id, target = store.reserve_download(
+            owner_ref=session.owner_ref,
+            session_id=session.session_id,
+            suggested_name=download.suggested_filename or "download.bin",
+        )
+        try:
+            await download.save_as(str(target))
+        except Exception as error:  # noqa: BLE001 - an interrupted write leaves a partial file
+            target.unlink(missing_ok=True)
+            raise BrowserError(
+                "BROWSER_DOWNLOAD_INCOMPLETE", f"the file did not finish writing: {error}"
+            ) from error
+        metadata = store.verify_written(
+            target, root=store.downloads_dir(session.owner_ref, session.session_id)
+        )
+        return {
+            "url": page.url,
+            "title": await page.title(),
+            "detail": "downloaded and verified",
+            "observed": metadata,
+        }
+
+    async def _upload(self, session: _Session, action: BrowserAction) -> dict[str, Any]:
+        """Attach a staged file to a file input. Never submits the form."""
+        if not session.policy.allow_uploads:
+            raise BrowserError("BROWSER_UPLOADS_REFUSED", "this session may not send files")
+        store = self.files()
+        selector = action.selector or action.target
+        if not selector:
+            raise BrowserError("BROWSER_SELECTOR_INVALID", "an upload needs a file input selector")
+        if action.file_id is None:
+            raise BrowserError("BROWSER_UPLOAD_NOT_FOUND", "an upload needs a staged file id")
+        path, direction = store.resolve(
+            owner_ref=session.owner_ref, session_id=session.session_id, file_id=action.file_id
+        )
+        if direction != "upload":
+            raise BrowserError(
+                "BROWSER_UPLOAD_PATH_REFUSED", "only a staged upload may be sent to a page"
+            )
+        try:
+            await session.page.set_input_files(selector, str(path), timeout=10_000)
+        except Exception as error:  # noqa: BLE001 - a page that refuses the input says so
+            raise BrowserError(
+                "BROWSER_UPLOAD_FAILED", f"the page did not accept the file: {type(error).__name__}"
+            ) from error
+        return {
+            "url": session.page.url,
+            "title": await session.page.title(),
+            "detail": "attached to the page; the form was not submitted",
+            "observed": {
+                "fileId": action.file_id,
+                "bytes": path.stat().st_size,
+                "extension": path.suffix.lstrip(".").lower(),
+                # Explicit, because a caller must not assume an upload submitted anything.
+                "submitted": False,
+            },
+        }
+
     async def _dispatch(self, session: _Session, action: BrowserAction) -> dict[str, Any]:
         page = session.page
         policy = session.policy
+        if action.action == "browser.download":
+            return await self._download(session, action)
+        if action.action == "browser.upload":
+            return await self._upload(session, action)
         if action.action == "browser.navigate":
             if action.url is None:
                 raise BrowserError("BROWSER_URL_INVALID", "navigate needs a URL")

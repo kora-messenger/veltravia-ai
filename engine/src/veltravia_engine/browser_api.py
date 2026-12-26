@@ -29,8 +29,8 @@ from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, File, Header, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
 
 from .browser import (
     ActionName,
@@ -43,6 +43,7 @@ from .browser import (
     action_fingerprint,
     classify_risk,
 )
+from .browser_files import MEDIA_TYPES, FilePolicy, FileStore
 
 BROWSER_API_VERSION = "1.0"
 OWNER_HEADER = "x-veltravia-owner-scope"
@@ -58,6 +59,9 @@ ACTION_NAMES: tuple[str, ...] = (
     "browser.page.scroll",
     "browser.screenshot.capture",
     "browser.action.verify",
+    # File transfer (Slice 4A). Staging a file is a separate route; these two act on the page.
+    "browser.download",
+    "browser.upload",
 )
 
 APPROVAL_TTL_SECONDS = 300
@@ -118,6 +122,7 @@ def _action_from(body: dict[str, Any], session_id: str) -> BrowserAction:
         url=body.get("url") if isinstance(body.get("url"), str) else None,
         fields={str(key): str(value) for key, value in fields.items()},
         selector=body.get("selector") if isinstance(body.get("selector"), str) else None,
+        file_id=body.get("fileId") if isinstance(body.get("fileId"), str) else None,
         submits=body.get("submits") is True,
         personal_data=body.get("personalData") is True,
         expect={str(key): str(value) for key, value in expect.items()},
@@ -150,8 +155,10 @@ class BrowserApi:
     engine that has never been asked to browse carry the cost of one.
     """
 
-    def __init__(self, *, executable_path: str | None = None) -> None:
-        self._runtime = BrowserRuntime(executable_path=executable_path)
+    def __init__(
+        self, *, executable_path: str | None = None, files: FileStore | None = None
+    ) -> None:
+        self._runtime = BrowserRuntime(executable_path=executable_path, files=files)
         self._started = False
         self._approvals = ApprovalRegistry(ttl_seconds=APPROVAL_TTL_SECONDS)
         #: Pending requests, so the owner can see what is waiting before deciding. The approval
@@ -228,6 +235,7 @@ class BrowserApi:
             fields=dict(stored["fields"]),
             selector=stored["selector"],
             bytes_path=stored["bytes_path"],
+            file_id=stored["file_id"],
             submits=stored["submits"],
             personal_data=stored["personal_data"],
             expect=dict(stored["expect"]),
@@ -266,7 +274,16 @@ def register_browser_routes(
     api: BrowserApi | None = None,
 ) -> BrowserApi:
     """Attach the browser routes to an existing app, reusing its token gate."""
-    browser_api = api or BrowserApi(executable_path=os.environ.get("VELTRAVIA_BROWSER_CHROME"))
+    browser_api = api or BrowserApi(
+        executable_path=os.environ.get("VELTRAVIA_BROWSER_CHROME"),
+        files=FileStore(
+            os.environ.get("VELTRAVIA_BROWSER_FILES_DIR")
+            or os.path.join(os.path.dirname(os.path.abspath(__file__)), ".browser-files"),
+            FilePolicy(
+                max_bytes=int(os.environ.get("VELTRAVIA_BROWSER_MAX_FILE_BYTES") or 8 * 1024 * 1024)
+            ),
+        ),
+    )
     app.state.browser = browser_api
 
     def owner_scope(owner_scope_header: str | None, body: dict[str, Any] | None = None) -> str:
@@ -482,6 +499,120 @@ def register_browser_routes(
             closed = session_of(await runtime.close(owner_ref, session_id))
             # The runtime reports the session it just closed; the API states the outcome.
             return JSONResponse({"session": {**closed, "closed": True, "status": "closed"}})
+        except BrowserError as error:
+            raise _error(error.code, error.message, _status_for(error)) from error
+
+    # --- file transfer -------------------------------------------------------------------
+
+    async def owned_runtime(owner_ref: str, session_id: str) -> BrowserRuntime:
+        """The runtime, only after proving this owner owns this session."""
+        runtime = await browser_api.runtime()
+        try:
+            runtime.describe(owner_ref, session_id)
+        except BrowserError as error:
+            raise _error(error.code, error.message, _status_for(error)) from error
+        return runtime
+
+    @app.get("/v1/browser/sessions/{session_id}/files")
+    async def list_files(
+        session_id: str,
+        authorization: str | None = Header(default=None),
+        owner_scope_header: str | None = Header(default=None, alias=OWNER_HEADER),
+    ) -> JSONResponse:
+        require_token(authorization)
+        owner_ref = owner_scope(owner_scope_header, {})
+        runtime = await owned_runtime(owner_ref, session_id)
+        try:
+            store = runtime.files()
+            return JSONResponse(
+                {"files": store.list_files(owner_ref=owner_ref, session_id=session_id)}
+            )
+        except BrowserError as error:
+            raise _error(error.code, error.message, _status_for(error)) from error
+
+    def file_metadata(
+        store: FileStore, owner_ref: str, session_id: str, file_id: str
+    ) -> dict[str, Any]:
+        path, direction = store.resolve(owner_ref=owner_ref, session_id=session_id, file_id=file_id)
+        extension = path.suffix.lstrip(".").lower()
+        return {
+            "fileId": file_id,
+            "direction": direction,
+            "bytes": path.stat().st_size,
+            "extension": extension,
+            "mediaType": MEDIA_TYPES.get(extension, "application/octet-stream"),
+            "name": f"{file_id}.{extension}",
+        }
+
+    @app.get("/v1/browser/sessions/{session_id}/files/{file_id}/metadata")
+    async def file_metadata_route(
+        session_id: str,
+        file_id: str,
+        authorization: str | None = Header(default=None),
+        owner_scope_header: str | None = Header(default=None, alias=OWNER_HEADER),
+    ) -> JSONResponse:
+        require_token(authorization)
+        owner_ref = owner_scope(owner_scope_header, {})
+        runtime = await owned_runtime(owner_ref, session_id)
+        try:
+            return JSONResponse(
+                {"file": file_metadata(runtime.files(), owner_ref, session_id, file_id)}
+            )
+        except BrowserError as error:
+            raise _error(error.code, error.message, _status_for(error)) from error
+
+    @app.get("/v1/browser/sessions/{session_id}/files/{file_id}")
+    async def download_file(
+        session_id: str,
+        file_id: str,
+        authorization: str | None = Header(default=None),
+        owner_scope_header: str | None = Header(default=None, alias=OWNER_HEADER),
+    ) -> FileResponse:
+        require_token(authorization)
+        owner_ref = owner_scope(owner_scope_header, {})
+        runtime = await owned_runtime(owner_ref, session_id)
+        try:
+            store = runtime.files()
+            metadata = file_metadata(store, owner_ref, session_id, file_id)
+            path, _ = store.resolve(owner_ref=owner_ref, session_id=session_id, file_id=file_id)
+        except BrowserError as error:
+            raise _error(error.code, error.message, _status_for(error)) from error
+        # The media type is the server's, taken from the stored extension; the filename is the
+        # server's id. Neither is influenced by the page that produced the bytes.
+        return FileResponse(
+            path,
+            media_type=metadata["mediaType"],
+            filename=metadata["name"],
+            headers={"x-veltravia-file-id": file_id, "cache-control": "no-store"},
+        )
+
+    @app.post("/v1/browser/sessions/{session_id}/files")
+    async def upload_file(
+        session_id: str,
+        file: UploadFile = File(...),
+        authorization: str | None = Header(default=None),
+        owner_scope_header: str | None = Header(default=None, alias=OWNER_HEADER),
+    ) -> JSONResponse:
+        require_token(authorization)
+        owner_ref = owner_scope(owner_scope_header, {})
+        runtime = await owned_runtime(owner_ref, session_id)
+        try:
+            store = runtime.files()
+            # Read one byte past the limit so an oversized file is refused before it is stored.
+            limit = store.policy.max_bytes
+            data = await file.read(limit + 1)
+            if len(data) > limit:
+                raise BrowserError(
+                    "BROWSER_FILE_TOO_LARGE",
+                    f"the file is larger than the {limit} byte limit",
+                )
+            stored = store.store_upload(
+                owner_ref=owner_ref,
+                session_id=session_id,
+                filename=file.filename or "upload.bin",
+                data=data,
+            )
+            return JSONResponse({"file": {**stored, "direction": "upload"}})
         except BrowserError as error:
             raise _error(error.code, error.message, _status_for(error)) from error
 
