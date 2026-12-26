@@ -131,6 +131,12 @@ const AgentMonitoringPage = lazy(() =>
   })),
 );
 
+const BrowserWorkspacePage = lazy(() =>
+  import('./pages/BrowserWorkspacePage').then((module) => ({
+    default: module.BrowserWorkspacePage,
+  })),
+);
+
 const OrchestrationsPage = lazy(() =>
   import('./pages/OrchestrationsPage').then((module) => ({
     default: module.OrchestrationsPage,
@@ -218,6 +224,8 @@ export function App() {
                         return <OrchestrationsPage />;
                       case 'agent-monitoring':
                         return <AgentMonitoringPage />;
+                      case 'browser':
+                        return <BrowserWorkspacePage />;
                       case 'workflow-builder':
                         return (
                           <WorkflowBuilderPage

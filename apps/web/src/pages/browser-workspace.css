@@ -1,0 +1,258 @@
+/*
+ * Browser workspace (Step 81, Slice 5).
+ *
+ * The page canvas and card treatment follow the rest of Veltravia: milk canvas, white cards on a
+ * one-pixel hairline, one ink for labels and icons. Nothing here animates except the spinner the
+ * design system already owns.
+ */
+.v-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  background: var(--v-canvas, #f8f6f4);
+  color: var(--v-text, #0f0e0e);
+  min-height: 100%;
+  box-sizing: border-box;
+}
+
+.v-browser--centred {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.v-browser__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.v-browser__title {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.v-browser__sub {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--v-text-secondary, #5d5d5d);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.v-browser__grid {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.v-browser__panel,
+.v-browser__card {
+  background: var(--v-surface, #ffffff);
+  border: 1px solid var(--v-border, #e9e6e0);
+  border-radius: 10px;
+  padding: 14px;
+  min-width: 0;
+}
+
+.v-browser__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: sticky;
+  top: 12px;
+}
+
+.v-browser__main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.v-browser__panel-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: none;
+}
+
+.v-browser__create {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.v-browser__label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--v-text-secondary, #5d5d5d);
+}
+
+.v-browser__sessions,
+.v-browser__approvals,
+.v-browser__files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.v-browser__session {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.v-browser__session:hover {
+  background: var(--v-surface-muted, #f1eeea);
+}
+
+.v-browser__session--active {
+  background: var(--v-surface-muted, #f1eeea);
+  border-color: var(--v-border-strong, #ddd8d2);
+}
+
+.v-browser__session-url {
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v-browser__session-meta {
+  font-size: 12px;
+  color: var(--v-text-secondary, #5d5d5d);
+}
+
+.v-browser__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.v-browser__row--wrap {
+  flex-wrap: wrap;
+}
+
+.v-browser__select,
+.v-browser__textarea {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--v-border-strong, #ddd8d2);
+  border-radius: 8px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+.v-browser__textarea {
+  width: 100%;
+  resize: vertical;
+  font-family: var(--v-font-mono, ui-monospace, monospace);
+}
+
+.v-browser__select:disabled,
+.v-browser__textarea:disabled {
+  background: var(--v-surface-muted, #f1eeea);
+  color: var(--v-text-disabled, #929292);
+}
+
+.v-browser__muted {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--v-text-secondary, #5d5d5d);
+}
+
+.v-browser__error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--v-danger, #b3261e);
+}
+
+.v-browser__notice {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--v-surface-muted, #f1eeea);
+  border: 1px solid var(--v-border, #e9e6e0);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.v-browser__result {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--v-border, #e9e6e0);
+  background: var(--v-canvas, #f8f6f4);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.v-browser__result p {
+  margin: 0;
+}
+
+.v-browser__approval,
+.v-browser__file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--v-border, #e9e6e0);
+  border-radius: 8px;
+}
+
+.v-browser__approval-action,
+.v-browser__file-name {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.v-browser__approval p,
+.v-browser__file p {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .v-browser {
+    padding: 14px;
+  }
+
+  .v-browser__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .v-browser__panel {
+    position: static;
+  }
+}

@@ -25,6 +25,7 @@ export const ROUTES: readonly RouteDef[] = [
   { id: 'api-docs', hash: '#/api-docs', title: 'API documentation' },
   { id: 'integrations', hash: '#/integrations', title: 'Integrations' },
   { id: 'files', hash: '#/files', title: 'Files & artifacts' },
+  { id: 'browser', hash: '#/browser', title: 'Browser workspace' },
   { id: 'audio', hash: '#/audio', title: 'Audio intelligence' },
   { id: 'video', hash: '#/video', title: 'Video intelligence' },
   { id: 'image', hash: '#/image', title: 'Image intelligence' },
@@ -85,6 +86,7 @@ export type RouteId =
   | 'memory'
   | 'orchestrations'
   | 'agent-monitoring'
+  | 'browser'
   | 'api-docs'
   | 'integrations'
   | 'files'
@@ -175,6 +177,9 @@ function routeForHash(hash: string): RouteState {
   }
   if (hash === '#/agent-monitoring') {
     return { id: 'agent-monitoring', title: 'Agent monitoring', projectId: null };
+  }
+  if (hash === '#/browser') {
+    return { id: 'browser', title: 'Browser workspace', projectId: null };
   }
   const newWorkflow = WORKFLOW_NEW_PATTERN.exec(hash);
   if (newWorkflow !== null) {
