@@ -96,6 +96,12 @@ jobs:
       - name: Install engine dependencies
         run: pip install -e ".[dev]"
 
+      # The browser runtime imports playwright, and mypy strict fails without the stubs. The
+      # browser is installed too, so the Chromium tests run here instead of skipping: a skip
+      # must never be how CI passes.
+      - name: Install Chromium for the browser runtime
+        run: python -m playwright install --with-deps chromium
+
       - name: Ruff format check
         run: python -m ruff format --check src tests
 
