@@ -176,9 +176,15 @@ import { createBackgroundJobService } from './background-job-service.js';
 import { createAssistantMemoryService } from './assistant-memory-service.js';
 import { registerAssistantMemoryRoutes } from './routes/assistant-memory.js';
 import { createMultiAgentService } from './multi-agent-service.js';
+import {
+  createBrowserService,
+  createEngineBrowserRuntime,
+  engineBrowserSettingsFromEnv,
+} from './browser-service.js';
 import { registerOrchestrationRoutes } from './routes/orchestrations.js';
 import { createAgentMonitoringService } from './agent-monitoring-service.js';
 import { registerAgentMonitoringRoutes } from './routes/agent-monitoring.js';
+import { registerBrowserRoutes } from './routes/browser.js';
 import { registerBackgroundJobRoutes } from './routes/background-jobs.js';
 import { createBackgroundJobWorker } from './background-job-worker.js';
 import { registerWorkflowRoutes } from './routes/workflows.js';
@@ -1281,6 +1287,20 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     descriptors: multiAgent.descriptors(),
   });
   registerAgentMonitoringRoutes(app, { monitoring: agentMonitoring });
+
+  /*
+   * Step 81: the browser. The platform holds no browser of its own - the Python engine owns the
+   * session, the policy and the approvals - so this service is a scoped, authenticated bridge that
+   * records what happened in the Step 80 activity stream. Owner routes stay fail-closed until a
+   * trusted identity provider exists, exactly like the orchestration routes.
+   */
+  const browserService = createBrowserService({
+    runtime: createEngineBrowserRuntime(engineBrowserSettingsFromEnv(env)),
+    ...(persistence?.stores?.agentActivity === undefined
+      ? {}
+      : { activity: persistence.stores.agentActivity }),
+  });
+  registerBrowserRoutes(app, { browser: browserService });
 
   /*
    * Step 77: the background job worker. Same rule as the scheduler below - it runs
