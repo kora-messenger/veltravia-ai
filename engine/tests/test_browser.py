@@ -367,7 +367,11 @@ def test_a_redirect_to_a_blocked_host_is_refused_after_it_resolves(
     # blocked host. Which refusal code wins depends on whether our request guard or Chromium's
     # private-network policy blocks it first, so the test asserts the outcome, not the winner.
     assert refused.status == "refused"
+    # Which guard wins depends on the target: a host outside the allowlist is refused by the
+    # allowlist, one inside it that resolves to a private or link-local address by the address
+    # check, and a blocked scheme by the scheme check. Every one of them is a refusal.
     assert refused.error_code in {
+        "BROWSER_DOMAIN_REFUSED",
         "BROWSER_PRIVATE_NETWORK_REFUSED",
         "BROWSER_SCHEME_REFUSED",
         "BROWSER_NAVIGATION_FAILED",
