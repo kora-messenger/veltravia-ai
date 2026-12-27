@@ -39,6 +39,16 @@ export interface BrowserActionView {
   readonly errorCode: string | null;
   readonly detail: string | null;
   readonly approvalId: string | null;
+  readonly screenshot: BrowserScreenshotView | null;
+}
+
+/** A capture the engine kept for this owner. Retrieved through the API, never a public URL. */
+export interface BrowserScreenshotView {
+  readonly screenshotId: string;
+  readonly mediaType: string;
+  readonly bytes: number | null;
+  readonly width: number | null;
+  readonly height: number | null;
 }
 
 export interface BrowserApprovalView {
@@ -206,6 +216,20 @@ function sessionOf(raw: unknown): BrowserSessionView {
   };
 }
 
+function screenshotOf(raw: unknown): BrowserScreenshotView | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const value = raw as Record<string, unknown>;
+  const id = value['screenshotId'];
+  if (typeof id !== 'string' || !/^shot_[0-9a-f]{32}$/.test(id)) return null;
+  return {
+    screenshotId: id,
+    mediaType: text(value['mediaType']) ?? 'image/png',
+    bytes: count(value['bytes']),
+    width: count(value['width']),
+    height: count(value['height']),
+  };
+}
+
 function actionOf(raw: unknown): BrowserActionView {
   const value = record(raw);
   if (typeof value['action'] !== 'string' || typeof value['correlationId'] !== 'string') {
@@ -222,6 +246,7 @@ function actionOf(raw: unknown): BrowserActionView {
     errorCode: text(value['errorCode']),
     detail: text(value['detail']),
     approvalId: text(value['approvalId']),
+    screenshot: screenshotOf(value['screenshot']),
   };
 }
 
@@ -456,6 +481,40 @@ export async function downloadBrowserFile(
     blob: await response.blob(),
     filename: named?.[1] ?? fileId,
   };
+}
+
+/**
+ * Fetches a capture through the authenticated API. The bytes never appear in a URL, and the
+ * response is `private, no-store`, so the browser must not keep a copy of its own.
+ */
+export async function getBrowserScreenshot(
+  sessionId: string,
+  screenshotId: string,
+  options: BrowserCallOptions = {},
+): Promise<Blob> {
+  const baseUrl = options.baseUrl ?? runtimeConfig().apiBaseUrl;
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const path =
+    BASE +
+    '/sessions/' +
+    encodeURIComponent(sessionId) +
+    '/screenshots/' +
+    encodeURIComponent(screenshotId);
+  const response = await fetchImpl(baseUrl + path, { credentials: 'same-origin' });
+  if (!response.ok) {
+    let code = 'BROWSER_SCREENSHOT_FAILED';
+    let message = 'That capture could not be loaded.';
+    try {
+      const payload = record(await response.json());
+      const error = record(payload['error']);
+      code = text(error['code']) ?? code;
+      message = text(error['message']) ?? message;
+    } catch {
+      // A body this client cannot read keeps the generic message rather than inventing one.
+    }
+    throw new ApiError(response.status, code, message);
+  }
+  return response.blob();
 }
 
 /** Stages a local file for the browser to upload later. It submits nothing. */

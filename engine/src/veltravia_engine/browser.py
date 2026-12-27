@@ -709,11 +709,21 @@ class BrowserRuntime:
             return {"url": page.url, "title": await page.title(), "detail": "scrolled"}
         if action.action == "browser.screenshot.capture":
             shot = await page.screenshot(full_page=False)
+            observed: dict[str, Any] = {"bytes": len(shot), "width": 1280, "height": 800}
+            # The bytes are kept in this owner's and session's private store, under an id the
+            # server chose. A runtime started without storage still reports the capture's size
+            # rather than pretending it kept an image it did not.
+            if self._files is not None:
+                stored = self._files.store_screenshot(
+                    owner_ref=session.owner_ref, session_id=session.session_id, data=shot
+                )
+                observed["screenshotId"] = stored["screenshotId"]
+                observed["mediaType"] = stored["mediaType"]
             return {
                 "url": page.url,
                 "title": await page.title(),
                 "detail": "captured",
-                "observed": {"bytes": len(shot), "width": 1280, "height": 800},
+                "observed": observed,
             }
         if action.action == "browser.action.verify":
             body = await page.inner_text("body") if await page.query_selector("body") else ""

@@ -395,3 +395,82 @@ def test_a_session_that_may_not_save_files_refuses_a_download(tmp_path: Path, se
             await runtime.stop()
 
     assert run(scenario()) == "BROWSER_DOWNLOADS_REFUSED"
+
+
+# --- screenshots (Step 81, Slice 8) ---------------------------------------------------------
+
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+
+
+def test_a_capture_is_stored_under_a_server_chosen_id(tmp_path) -> None:
+    from veltravia_engine.browser_files import FileStore
+
+    store = FileStore(tmp_path)
+    stored = store.store_screenshot(owner_ref="acct_a", session_id="brs_1", data=PNG_BYTES)
+    assert stored["screenshotId"].startswith("shot_")
+    assert stored["mediaType"] == "image/png"
+    assert stored["bytes"] == len(PNG_BYTES)
+    path = store.resolve_screenshot(
+        owner_ref="acct_a", session_id="brs_1", screenshot_id=stored["screenshotId"]
+    )
+    assert path.read_bytes() == PNG_BYTES
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_a_capture_belongs_to_one_owner_and_one_session(tmp_path) -> None:
+    from veltravia_engine.browser_files import BrowserError, FileStore
+
+    store = FileStore(tmp_path)
+    stored = store.store_screenshot(owner_ref="acct_a", session_id="brs_1", data=PNG_BYTES)
+    for owner_ref, session_id in (("acct_b", "brs_1"), ("acct_a", "brs_2")):
+        with pytest.raises(BrowserError) as refused:
+            store.resolve_screenshot(
+                owner_ref=owner_ref, session_id=session_id, screenshot_id=stored["screenshotId"]
+            )
+        assert refused.value.code == "BROWSER_SCREENSHOT_NOT_FOUND"
+
+
+def test_a_handmade_screenshot_id_cannot_reach_outside_the_store(tmp_path) -> None:
+    from veltravia_engine.browser_files import BrowserError, FileStore
+
+    store = FileStore(tmp_path)
+    for candidate in ("../secret", "shot_" + "a" * 31, "shot_../../etc/passwd", ""):
+        with pytest.raises(BrowserError) as refused:
+            store.resolve_screenshot(
+                owner_ref="acct_a", session_id="brs_1", screenshot_id=candidate
+            )
+        assert refused.value.code == "BROWSER_SCREENSHOT_NOT_FOUND"
+
+
+def test_bytes_that_are_not_a_png_are_refused_and_nothing_is_written(tmp_path) -> None:
+    from veltravia_engine.browser_files import BrowserError, FileStore
+
+    store = FileStore(tmp_path)
+    with pytest.raises(BrowserError) as refused:
+        store.store_screenshot(
+            owner_ref="acct_a", session_id="brs_1", data=b"<html>not a picture</html>"
+        )
+    assert refused.value.code == "BROWSER_SCREENSHOT_TYPE_REFUSED"
+    assert list(store.screenshots_dir("acct_a", "brs_1").iterdir()) == []
+
+
+def test_a_capture_larger_than_the_store_accepts_is_refused(tmp_path) -> None:
+    from veltravia_engine.browser_files import BrowserError, FilePolicy, FileStore
+
+    store = FileStore(tmp_path, FilePolicy(max_bytes=64))
+    with pytest.raises(BrowserError) as refused:
+        store.store_screenshot(owner_ref="acct_a", session_id="brs_1", data=PNG_BYTES + b"x" * 64)
+    assert refused.value.code == "BROWSER_SCREENSHOT_TOO_LARGE"
+    assert list(store.screenshots_dir("acct_a", "brs_1").iterdir()) == []
+
+
+def test_closing_a_session_removes_its_captures(tmp_path) -> None:
+    from veltravia_engine.browser_files import BrowserError, FileStore
+
+    store = FileStore(tmp_path)
+    stored = store.store_screenshot(owner_ref="acct_a", session_id="brs_1", data=PNG_BYTES)
+    store.cleanup_session(owner_ref="acct_a", session_id="brs_1")
+    with pytest.raises(BrowserError):
+        store.resolve_screenshot(
+            owner_ref="acct_a", session_id="brs_1", screenshot_id=stored["screenshotId"]
+        )

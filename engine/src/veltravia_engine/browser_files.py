@@ -121,6 +121,12 @@ _MAGIC_REFUSALS: Final = (
 
 _SAFE_ID: Final = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
+SCREENSHOT_MEDIA_TYPE = "image/png"
+#: A PNG always starts with these eight bytes. Checked before anything is written, so the store
+#: never holds a file it calls a screenshot that is not one.
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+_SCREENSHOT_ID = re.compile(r"^shot_[0-9a-f]{32}$")
+
 
 @dataclass(frozen=True)
 class FilePolicy:
@@ -193,6 +199,10 @@ class FileStore:
 
     def uploads_dir(self, owner_ref: str, session_id: str) -> Path:
         return self._session_dir(owner_ref, session_id, "uploads")
+
+    def screenshots_dir(self, owner_ref: str, session_id: str) -> Path:
+        """Captures live beside the session's transfers, never in a public or shared directory."""
+        return self._session_dir(owner_ref, session_id, "screenshots")
 
     def _inside(self, path: Path, root: Path) -> Path:
         """The real path, proven to sit under the real root and not to be a symlink."""
@@ -291,6 +301,48 @@ class FileStore:
 
     # --- reading --------------------------------------------------------------------------
 
+    def store_screenshot(
+        self, *, owner_ref: str, session_id: str, data: bytes
+    ) -> dict[str, Any]:
+        """Store one capture under a server-chosen id, or refuse it without writing anything."""
+        if not data:
+            raise BrowserError("BROWSER_SCREENSHOT_EMPTY", "the capture held no bytes")
+        if len(data) > self._policy.max_bytes:
+            raise BrowserError(
+                "BROWSER_SCREENSHOT_TOO_LARGE", "the capture is larger than this store accepts"
+            )
+        if not data.startswith(PNG_MAGIC):
+            raise BrowserError(
+                "BROWSER_SCREENSHOT_TYPE_REFUSED", "the capture is not a PNG image"
+            )
+        directory = self.screenshots_dir(owner_ref, session_id)
+        self._enforce_count(directory)
+        screenshot_id = f"shot_{uuid.uuid4().hex}"
+        path = directory / f"{screenshot_id}.png"
+        descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+        try:
+            os.write(descriptor, data)
+        finally:
+            os.close(descriptor)
+        return {
+            "screenshotId": screenshot_id,
+            "mediaType": SCREENSHOT_MEDIA_TYPE,
+            "bytes": len(data),
+            "name": f"{screenshot_id}.png",
+        }
+
+    def resolve_screenshot(
+        self, *, owner_ref: str, session_id: str, screenshot_id: str
+    ) -> Path:
+        """One capture, inside this owner's and session's directory only."""
+        if not _SCREENSHOT_ID.match(screenshot_id):
+            raise BrowserError("BROWSER_SCREENSHOT_NOT_FOUND", "no such screenshot")
+        directory = self.screenshots_dir(owner_ref, session_id)
+        for entry in directory.iterdir():
+            if entry.stem == screenshot_id and entry.is_file() and not entry.is_symlink():
+                return self._inside(entry, directory)
+        raise BrowserError("BROWSER_SCREENSHOT_NOT_FOUND", "no such screenshot")
+
     def list_files(self, *, owner_ref: str, session_id: str) -> list[dict[str, Any]]:
         files: list[dict[str, Any]] = []
         for kind, directory in (
@@ -330,7 +382,7 @@ class FileStore:
 
     def cleanup_session(self, *, owner_ref: str, session_id: str) -> None:
         """Delete everything this session stored, for both directions."""
-        for kind in ("downloads", "uploads"):
+        for kind in ("downloads", "uploads", "screenshots"):
             directory = self._session_dir(owner_ref, session_id, kind)
             shutil.rmtree(directory, ignore_errors=True)
 

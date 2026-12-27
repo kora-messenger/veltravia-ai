@@ -23,6 +23,7 @@ import {
   downloadBrowserFile,
   getBrowserCapabilities,
   getBrowserCosts,
+  getBrowserScreenshot,
   getBrowserSession,
   listBrowserApprovals,
   listBrowserFiles,
@@ -142,6 +143,11 @@ export function BrowserWorkspacePage(): React.JSX.Element {
   const [costsError, setCostsError] = useState<string | null>(null);
   const [billing, setBilling] = useState<BrowserBillingSummary | null>(null);
   const [billingBlock, setBillingBlock] = useState<string | null>(null);
+  const [shot, setShot] = useState<{ readonly url: string; readonly screenshotId: string } | null>(
+    null,
+  );
+  const [shotBusy, setShotBusy] = useState(false);
+  const [shotError, setShotError] = useState<string | null>(null);
   const [approvals, setApprovals] = useState<readonly BrowserApprovalView[]>([]);
   const [files, setFiles] = useState<readonly BrowserFileView[]>([]);
   const [filesError, setFilesError] = useState<string | null>(null);
@@ -292,6 +298,39 @@ export function BrowserWorkspacePage(): React.JSX.Element {
       setBusy(null);
     }
   };
+
+  /*
+   * A capture is fetched through the API with this owner's identity, turned into a local object
+   * URL for the image element, and revoked when it is replaced or the page goes away. No public
+   * URL is ever produced, and the bytes are never held longer than the preview needs them.
+   */
+  const previewId = result?.screenshot?.screenshotId ?? null;
+  const loadShot = useCallback(
+    async (screenshotId: string) => {
+      if (selectedId === null) return;
+      setShotBusy(true);
+      setShotError(null);
+      try {
+        const blob = await getBrowserScreenshot(selectedId, screenshotId);
+        setShot({ url: URL.createObjectURL(blob), screenshotId });
+      } catch (error) {
+        setShotError(failure(error));
+      } finally {
+        setShotBusy(false);
+      }
+    },
+    [selectedId],
+  );
+
+  useEffect(() => {
+    if (previewId === null) return;
+    void loadShot(previewId);
+  }, [previewId, loadShot]);
+
+  useEffect(() => {
+    if (shot === null) return undefined;
+    return () => URL.revokeObjectURL(shot.url);
+  }, [shot]);
 
   const runAction = async (kind: ActionKind = actionKind) => {
     if (session === null || busy !== null) return;
@@ -785,8 +824,9 @@ export function BrowserWorkspacePage(): React.JSX.Element {
               <section className="v-browser__card">
                 <h2 className="v-browser__panel-title">Screenshot</h2>
                 <p className="v-browser__muted">
-                  The engine captures the viewport and reports its size. This API returns no image
-                  bytes, so there is no picture to show here - and no live viewport either.
+                  The engine captures the viewport and keeps the image in this session's private
+                  storage. What you see below is that capture, fetched with your identity - not a
+                  live viewport, and not a public link.
                 </p>
                 <div className="v-browser__row v-browser__row--wrap">
                   <Button
@@ -803,12 +843,50 @@ export function BrowserWorkspacePage(): React.JSX.Element {
                     <span className="v-browser__muted">Last capture: {when(capturedAt)}</span>
                   )}
                 </div>
-                {result !== null && result.action === ACTION_NAMES.screenshot && (
-                  <p className="v-browser__muted">
-                    Capture result: {result.detail ?? result.status}. A picture needs a later slice
-                    that stores the image as a session file.
-                  </p>
+                {previewId !== null && (
+                  <div className="v-browser__shot">
+                    {shotBusy && <Spinner aria-label="Loading the capture" />}
+                    {shotError !== null && (
+                      <div>
+                        <p className="v-browser__error" role="alert">
+                          {shotError}
+                        </p>
+                        <Button variant="ghost" size="sm" onClick={() => void loadShot(previewId)}>
+                          Try again
+                        </Button>
+                      </div>
+                    )}
+                    {!shotBusy && shotError === null && shot !== null && (
+                      <>
+                        <img
+                          className="v-browser__shot-image"
+                          src={shot.url}
+                          alt="Captured screenshot of the session page"
+                        />
+                        <div className="v-browser__row v-browser__row--wrap">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => void loadShot(previewId)}
+                            loading={shotBusy}
+                          >
+                            Refresh preview
+                          </Button>
+                          <span className="v-browser__muted">
+                            Capture {shot.screenshotId.slice(0, 13)} - {when(capturedAt)}
+                          </span>
+                        </div>
+                      </>
+                    )}
+                  </div>
                 )}
+                {result !== null &&
+                  result.action === ACTION_NAMES.screenshot &&
+                  previewId === null && (
+                    <p className="v-browser__muted">
+                      The engine reported a capture it did not keep, so there is no image to show.
+                    </p>
+                  )}
               </section>
 
               <section className="v-browser__card">

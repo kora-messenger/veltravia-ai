@@ -76,6 +76,7 @@ export interface BrowserActionView {
   readonly errorCode: string | null;
   readonly detail: string | null;
   readonly approvalId: string | null;
+  readonly screenshot: BrowserScreenshotView | null;
 }
 
 export interface BrowserApprovalView {
@@ -155,6 +156,12 @@ export interface BrowserRuntimePort {
   listFiles(ownerRef: string, sessionId: string): Promise<readonly BrowserFileView[]>;
   fileMetadata(ownerRef: string, sessionId: string, fileId: string): Promise<BrowserFileView>;
   downloadFile(ownerRef: string, sessionId: string, fileId: string): Promise<BrowserFileDownload>;
+  /** The capture itself, for its owner. A retrieval is not an action and costs nothing. */
+  screenshot(
+    ownerRef: string,
+    sessionId: string,
+    screenshotId: string,
+  ): Promise<BrowserScreenshotDownload>;
   uploadFile(
     ownerRef: string,
     sessionId: string,
@@ -176,6 +183,24 @@ export class BrowserRuntimeError extends Error {
     super(message);
     this.name = 'BrowserRuntimeError';
   }
+}
+
+/** A capture on its way to the owner. The bytes are streamed, never buffered whole. */
+export interface BrowserScreenshotDownload {
+  readonly screenshotId: string;
+  readonly mediaType: string;
+  readonly bytes: number | null;
+  readonly stream: Readable;
+  readonly abort: () => void;
+}
+
+/** What the action response says about a capture, if it made one. */
+export interface BrowserScreenshotView {
+  readonly screenshotId: string;
+  readonly mediaType: string;
+  readonly bytes: number | null;
+  readonly width: number | null;
+  readonly height: number | null;
 }
 
 export interface BrowserCapabilities {
@@ -211,6 +236,12 @@ export interface BrowserService {
   listFiles(ownerRef: string, sessionId: string): Promise<readonly BrowserFileView[]>;
   fileMetadata(ownerRef: string, sessionId: string, fileId: string): Promise<BrowserFileView>;
   downloadFile(ownerRef: string, sessionId: string, fileId: string): Promise<BrowserFileDownload>;
+  /** The capture itself, for its owner. A retrieval is not an action and costs nothing. */
+  screenshot(
+    ownerRef: string,
+    sessionId: string,
+    screenshotId: string,
+  ): Promise<BrowserScreenshotDownload>;
   uploadFile(
     ownerRef: string,
     sessionId: string,
@@ -494,6 +525,17 @@ export function createBrowserService(options: CreateBrowserServiceOptions): Brow
       }
     },
 
+    async screenshot(ownerRef, sessionId, screenshotId) {
+      if (!SCREENSHOT_ID.test(screenshotId)) {
+        throw new BrowserRuntimeError(
+          'BROWSER_SCREENSHOT_ID_INVALID',
+          'That is not a screenshot id.',
+          422,
+        );
+      }
+      return runtime.screenshot(ownerRef, sessionId, screenshotId);
+    },
+
     async uploadFile(ownerRef, sessionId, file) {
       const started = Date.now();
       try {
@@ -556,6 +598,25 @@ function sessionOf(payload: unknown): BrowserSessionView {
   };
 }
 
+/** An id the engine chose, or nothing. A capture the engine did not name is not shown. */
+const SCREENSHOT_ID = /^shot_[0-9a-f]{32}$/;
+
+function screenshotOf(observed: unknown): BrowserScreenshotView | null {
+  if (typeof observed !== 'object' || observed === null) return null;
+  const source = observed as Record<string, unknown>;
+  const id = source['screenshotId'];
+  if (typeof id !== 'string' || !SCREENSHOT_ID.test(id)) return null;
+  const number = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isFinite(value) ? value : null;
+  return {
+    screenshotId: id,
+    mediaType: typeof source['mediaType'] === 'string' ? source['mediaType'] : 'image/png',
+    bytes: number(source['bytes']),
+    width: number(source['width']),
+    height: number(source['height']),
+  };
+}
+
 function actionOf(payload: unknown): BrowserActionView {
   const source = (payload ?? {}) as Record<string, unknown>;
   const raw = (source['result'] ?? source) as Record<string, unknown>;
@@ -576,6 +637,7 @@ function actionOf(payload: unknown): BrowserActionView {
       raw['approvalId'] === undefined || raw['approvalId'] === null
         ? null
         : String(raw['approvalId']),
+    screenshot: screenshotOf(raw['observed']),
   };
 }
 
@@ -783,7 +845,10 @@ function createEngineFileMethods(options: {
   readonly token: string | null;
   readonly timeoutMs: number;
   readonly fetchImpl: typeof fetch;
-}): Pick<BrowserRuntimePort, 'listFiles' | 'fileMetadata' | 'downloadFile' | 'uploadFile'> {
+}): Pick<
+  BrowserRuntimePort,
+  'listFiles' | 'fileMetadata' | 'downloadFile' | 'screenshot' | 'uploadFile'
+> {
   const { url, token, timeoutMs, fetchImpl } = options;
 
   function requireConfiguration(what: string): { base: string; bearer: string } {
@@ -878,6 +943,48 @@ function createEngineFileMethods(options: {
         setTimeout(() => clearTimeout(timer), 0);
       }
     },
+    async screenshot(ownerRef, sessionId, screenshotId) {
+      const { base } = requireConfiguration('no capture was fetched');
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetchImpl(
+          base +
+            '/v1/browser/sessions/' +
+            sessionId +
+            '/screenshots/' +
+            encodeURIComponent(screenshotId),
+          { method: 'GET', headers: scopedHeaders(ownerRef), signal: controller.signal },
+        );
+        if (!response.ok || response.body === null) {
+          throw new BrowserRuntimeError(
+            response.status === 404
+              ? 'BROWSER_SCREENSHOT_NOT_FOUND'
+              : 'BROWSER_SCREENSHOT_UNAVAILABLE',
+            'The engine answered ' + response.status + ' for that capture.',
+            response.status === 404 ? 404 : 502,
+          );
+        }
+        const mediaType = response.headers.get('content-type') ?? 'application/octet-stream';
+        const length = Number(response.headers.get('content-length') ?? '');
+        const stream = Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]);
+        stream.once('close', () => clearTimeout(timer));
+        return {
+          screenshotId,
+          mediaType,
+          bytes: Number.isFinite(length) && length > 0 ? length : null,
+          stream,
+          abort: () => {
+            controller.abort();
+            stream.destroy();
+            clearTimeout(timer);
+          },
+        };
+      } finally {
+        setTimeout(() => clearTimeout(timer), 0);
+      }
+    },
+
     async uploadFile(ownerRef, sessionId, file) {
       const { base } = requireConfiguration('no file was staged');
       const form = new FormData();

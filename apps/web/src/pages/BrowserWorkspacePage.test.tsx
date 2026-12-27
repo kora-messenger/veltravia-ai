@@ -23,6 +23,7 @@ import type {
 const api = vi.hoisted(() => ({
   getBrowserCapabilities: vi.fn(),
   getBrowserCosts: vi.fn(),
+  getBrowserScreenshot: vi.fn(),
   createBrowserSession: vi.fn(),
   listBrowserSessions: vi.fn(),
   getBrowserSession: vi.fn(),
@@ -380,7 +381,7 @@ describe('browser workspace: actions', () => {
       }),
     );
     expect(await screen.findByText(/Last capture:/)).toBeTruthy();
-    expect(screen.getByText(/returns no image bytes/)).toBeTruthy();
+    expect(screen.getByText(/not a\s+live viewport/)).toBeTruthy();
   });
 });
 
@@ -661,5 +662,73 @@ describe('browser workspace: credits', () => {
     expect(
       await screen.findByText(/Credit accounting is not configured on this deployment/),
     ).toBeTruthy();
+  });
+});
+
+describe('browser workspace: screenshot preview', () => {
+  const SHOT = {
+    screenshotId: 'shot_' + 'a'.repeat(32),
+    mediaType: 'image/png',
+    bytes: 2_048,
+    width: 1280,
+    height: 800,
+  };
+
+  beforeEach(() => {
+    Object.assign(URL, {
+      createObjectURL: vi.fn(() => 'blob:shot'),
+      revokeObjectURL: vi.fn(),
+    });
+    api.getBrowserScreenshot.mockResolvedValue(new Blob([new Uint8Array([1, 2, 3])]));
+  });
+
+  it('fetches the capture through the API and shows it as an image', async () => {
+    api.actInBrowser.mockResolvedValue({
+      action: action({ action: 'browser.screenshot.capture', screenshot: SHOT }),
+      billing: null,
+    });
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Capture screenshot' }));
+    const image = await screen.findByAltText('Captured screenshot of the session page');
+    expect(image.getAttribute('src')).toBe('blob:shot');
+    expect(api.getBrowserScreenshot).toHaveBeenCalledWith('brs_1', SHOT.screenshotId);
+    expect(screen.getByText(/not a\s+live viewport/)).toBeTruthy();
+  });
+
+  it('shows the failure instead of a broken picture when the capture cannot be fetched', async () => {
+    api.actInBrowser.mockResolvedValue({
+      action: action({ action: 'browser.screenshot.capture', screenshot: SHOT }),
+      billing: null,
+    });
+    api.getBrowserScreenshot.mockRejectedValue(
+      new ApiError(404, 'BROWSER_SCREENSHOT_NOT_FOUND', 'That capture is not in this session.'),
+    );
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Capture screenshot' }));
+    expect(await screen.findByText('That capture is not in this session.')).toBeTruthy();
+    expect(screen.queryByAltText('Captured screenshot of the session page')).toBeNull();
+  });
+
+  it('fetches the capture again when the preview is refreshed', async () => {
+    api.actInBrowser.mockResolvedValue({
+      action: action({ action: 'browser.screenshot.capture', screenshot: SHOT }),
+      billing: null,
+    });
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Capture screenshot' }));
+    await screen.findByAltText('Captured screenshot of the session page');
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh preview' }));
+    await waitFor(() => expect(api.getBrowserScreenshot).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows nothing to preview when the engine kept no capture', async () => {
+    api.actInBrowser.mockResolvedValue({
+      action: action({ action: 'browser.screenshot.capture', screenshot: null }),
+      billing: null,
+    });
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Capture screenshot' }));
+    expect(await screen.findByText(/did not keep/)).toBeTruthy();
+    expect(api.getBrowserScreenshot).not.toHaveBeenCalled();
   });
 });

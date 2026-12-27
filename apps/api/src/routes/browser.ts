@@ -469,6 +469,7 @@ export function registerBrowserRoutes(
    * describes and streams them, and never learns or reports a storage path.
    */
   const filesLimiter = createRateLimiter({ max: 120, windowMs: 60_000 });
+  const screenshotLimiter = createRateLimiter({ max: 120, windowMs: 60_000 });
   const uploadLimiter = createRateLimiter({ max: 20, windowMs: 60_000 });
   const FILE_ID = /^file_[a-f0-9]{32}$/;
 
@@ -537,6 +538,54 @@ export function registerBrowserRoutes(
           if (!reply.raw.writableEnded) file.abort();
         });
         return reply.send(file.stream);
+      } catch (error) {
+        return failed(reply, error);
+      }
+    },
+  );
+
+  /*
+   * The capture itself. Owner and session come from the resolved identity and the path, never from
+   * the query, and the engine decides whether this owner has that session at all. Retrieval is a
+   * read of something already paid for: it reserves nothing and charges nothing.
+   */
+  app.get<{ Params: { id: string; screenshotId: string } }>(
+    '/api/browser/sessions/:id/screenshots/:screenshotId',
+    async (request, reply) => {
+      const owner = ownerOf(request);
+      if (owner === null) return refuse(reply);
+      const wait = screenshotLimiter.take(`browser:screenshot:${owner}`);
+      if (wait > 0) return limited(reply, 'screenshot', wait);
+      try {
+        const shot = await browser.screenshot(
+          owner,
+          request.params.id,
+          request.params.screenshotId,
+        );
+        if (shot.mediaType.split(';')[0]?.trim() !== 'image/png') {
+          shot.abort();
+          return fail(
+            reply,
+            'BROWSER_SCREENSHOT_TYPE_REFUSED',
+            'The engine sent a capture this API will not serve.',
+            502,
+          );
+        }
+        reply
+          .header('content-type', 'image/png')
+          .header('content-disposition', 'inline; filename="' + shot.screenshotId + '.png"')
+          .header('x-content-type-options', 'nosniff')
+          .header('cache-control', 'private, no-store')
+          .header('x-veltravia-screenshot-id', shot.screenshotId);
+        if (shot.bytes !== null) reply.header('content-length', String(shot.bytes));
+        shot.stream.on('error', () => {
+          shot.abort();
+          reply.raw.destroy();
+        });
+        reply.raw.on('close', () => {
+          if (!reply.raw.writableEnded) shot.abort();
+        });
+        return reply.send(shot.stream);
       } catch (error) {
         return failed(reply, error);
       }

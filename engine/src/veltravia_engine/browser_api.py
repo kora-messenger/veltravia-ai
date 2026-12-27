@@ -43,7 +43,7 @@ from .browser import (
     action_fingerprint,
     classify_risk,
 )
-from .browser_files import MEDIA_TYPES, FilePolicy, FileStore
+from .browser_files import MEDIA_TYPES, SCREENSHOT_MEDIA_TYPE, FilePolicy, FileStore
 
 BROWSER_API_VERSION = "1.0"
 OWNER_HEADER = "x-veltravia-owner-scope"
@@ -584,6 +584,34 @@ def register_browser_routes(
             media_type=metadata["mediaType"],
             filename=metadata["name"],
             headers={"x-veltravia-file-id": file_id, "cache-control": "no-store"},
+        )
+
+    @app.get("/v1/browser/sessions/{session_id}/screenshots/{screenshot_id}")
+    async def download_screenshot(
+        session_id: str,
+        screenshot_id: str,
+        authorization: str | None = Header(default=None),
+        owner_scope_header: str | None = Header(default=None, alias=OWNER_HEADER),
+    ) -> FileResponse:
+        """The captured image itself, for the owner of this session and nobody else."""
+        require_token(authorization)
+        owner_ref = owner_scope(owner_scope_header, {})
+        runtime = await owned_runtime(owner_ref, session_id)
+        try:
+            path = runtime.files().resolve_screenshot(
+                owner_ref=owner_ref, session_id=session_id, screenshot_id=screenshot_id
+            )
+        except BrowserError as error:
+            raise _error(error.code, error.message, _status_for(error)) from error
+        return FileResponse(
+            path,
+            media_type=SCREENSHOT_MEDIA_TYPE,
+            filename=f"{screenshot_id}.png",
+            headers={
+                "x-veltravia-screenshot-id": screenshot_id,
+                "cache-control": "private, no-store",
+                "x-content-type-options": "nosniff",
+            },
         )
 
     @app.post("/v1/browser/sessions/{session_id}/files")

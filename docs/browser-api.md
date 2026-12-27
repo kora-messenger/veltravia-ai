@@ -74,3 +74,30 @@ The multi-agent registry declares a `browser` specialist for the `browser` task 
 reaches the browser only through the routes in this document, using owner-scoped sessions, the
 existing domain allowlist, the engine's risk classification and the owner's approval flow. See
 `docs/multi-agent-orchestration.md` for the descriptor, the grant ceiling and the approval rules.
+
+## Screenshots
+
+`browser.screenshot.capture` captures the viewport with Playwright and **keeps the PNG**: the
+engine stores it in the session's private store beside downloads and uploads, under a server-chosen
+`shot_<32 hex>.png` name, in a directory derived from the owner and the session. The action response
+reports the reference in `observed` as `screenshotId` and `mediaType` alongside `bytes`, `width` and
+`height`; the platform surfaces it as `screenshot` on the action view.
+
+`GET /api/browser/sessions/:id/screenshots/:screenshotId` returns the image to its owner, through
+the same trusted-identity resolution as every other browser route. The path is the only place the
+id may appear: no public URL exists, and no filesystem path is ever returned. The response is
+streamed from the engine with `content-type: image/png`, `content-disposition: inline`,
+`cache-control: private, no-store`, `x-content-type-options: nosniff` and
+`x-veltravia-screenshot-id`. A client that disconnects cancels the engine request.
+
+Refusals are honest: `BROWSER_SCREENSHOT_ID_INVALID` (422) when the id is not a screenshot id,
+`BROWSER_SCREENSHOT_NOT_FOUND` (404) for a capture that does not exist, belongs to another session
+or another owner, and `BROWSER_SCREENSHOT_TYPE_REFUSED` (502) when the engine sends something that
+is not an image.
+
+Storage rules: bytes must start with the PNG signature, must fit the store's `max_bytes` (8 MiB by
+default) and are refused otherwise with nothing written. Closing a session removes its captures, and
+the retention sweep removes session directories older than the store's window.
+
+Credits: capture is priced as `browser.screenshot.capture` through the existing Integration Credits
+path. Retrieval reserves nothing and charges nothing, so previewing a capture never bills twice.
