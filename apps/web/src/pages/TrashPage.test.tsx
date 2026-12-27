@@ -193,9 +193,18 @@ describe('the Trash screen', () => {
       purge: PURGE_POLICY,
     });
     render(<TrashPage />);
-    expect(await screen.findByText('Deletion failed')).toBeDefined();
-    expect(screen.getByText(/storage_unavailable/)).toBeDefined();
-    expect(screen.getByText(/still in Trash and still recoverable/i)).toBeDefined();
+    /*
+     * "Deletion failed" is also an option in the status filter, so it is present before the list
+     * loads. Waiting on it let the next assertion run against an empty page on a slow machine.
+     * The failure code only exists once the entry itself has rendered.
+     */
+    const warning = await screen.findByText(/storage_unavailable/);
+    expect(warning.textContent).toMatch(/still in Trash and still recoverable/i);
+    expect(warning.textContent).toMatch(/after 2 attempts/i);
+    const card = warning.closest('li.v-trash__card');
+    expect(card).not.toBeNull();
+    expect(within(card as HTMLElement).getByText('Deletion failed')).toBeDefined();
+    expect((card as HTMLElement).getAttribute('data-status')).toBe('purge_failed');
   });
 
   it('shows an error state with a retry when the list cannot be loaded', async () => {
