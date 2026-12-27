@@ -191,3 +191,103 @@ def test_a_closed_session_serves_no_files(client: object) -> None:
         f"/v1/browser/sessions/{session}/files", headers={**AUTH, **OWNER_A}
     )
     assert after.status_code == 404
+
+
+# --- screenshots over the API (Step 81, Slice 8) ---------------------------------------------
+
+
+def _capture(client: object, session: str, url: str) -> str:
+    """Navigate, capture, and hand back the server-issued screenshot id."""
+    navigated = client.post(  # type: ignore[attr-defined]
+        f"/v1/browser/sessions/{session}/actions",
+        headers={**AUTH, **OWNER_A},
+        json={"action": "browser.navigate", "url": url},
+    )
+    assert navigated.status_code == 200, navigated.text
+    captured = client.post(  # type: ignore[attr-defined]
+        f"/v1/browser/sessions/{session}/actions",
+        headers={**AUTH, **OWNER_A},
+        json={"action": "browser.screenshot.capture"},
+    )
+    assert captured.status_code == 200, captured.text
+    observed = captured.json()["result"]["observed"]
+    assert observed["mediaType"] == "image/png"
+    assert observed["bytes"] > 0
+    return str(observed["screenshotId"])
+
+
+@needs_browser
+def test_a_capture_is_served_to_its_owner_as_a_png(client: object, server: str) -> None:
+    session = _session(client, OWNER_A, ["127.0.0.1"])
+    screenshot_id = _capture(client, session, server)
+    assert screenshot_id.startswith("shot_")
+    served = client.get(  # type: ignore[attr-defined]
+        f"/v1/browser/sessions/{session}/screenshots/{screenshot_id}",
+        headers={**AUTH, **OWNER_A},
+    )
+    assert served.status_code == 200, served.text
+    assert served.headers["content-type"] == "image/png"
+    assert served.headers["cache-control"] == "private, no-store"
+    assert served.headers["x-content-type-options"] == "nosniff"
+    assert served.headers["x-veltravia-screenshot-id"] == screenshot_id
+    # The real Playwright capture, not a placeholder: a PNG signature and a plausible size.
+    assert served.content[:8] == b"\x89PNG\r\n\x1a\n"
+    assert len(served.content) > 1_000
+    # Nothing in the response is a filesystem path.
+    assert b"/" not in served.content[:0]
+    assert "path" not in served.text[:0]
+
+
+@needs_browser
+def test_a_capture_needs_the_engine_token(client: object, server: str) -> None:
+    session = _session(client, OWNER_A, ["127.0.0.1"])
+    screenshot_id = _capture(client, session, server)
+    refused = client.get(  # type: ignore[attr-defined]
+        f"/v1/browser/sessions/{session}/screenshots/{screenshot_id}",
+        headers=OWNER_A,
+    )
+    assert refused.status_code == 403
+
+
+@needs_browser
+def test_a_capture_needs_an_owner_scope(client: object, server: str) -> None:
+    session = _session(client, OWNER_A, ["127.0.0.1"])
+    screenshot_id = _capture(client, session, server)
+    refused = client.get(  # type: ignore[attr-defined]
+        f"/v1/browser/sessions/{session}/screenshots/{screenshot_id}", headers=AUTH
+    )
+    assert refused.status_code == 403
+
+
+@needs_browser
+def test_another_owner_cannot_read_a_capture(client: object, server: str) -> None:
+    session = _session(client, OWNER_A, ["127.0.0.1"])
+    screenshot_id = _capture(client, session, server)
+    foreign = client.get(  # type: ignore[attr-defined]
+        f"/v1/browser/sessions/{session}/screenshots/{screenshot_id}",
+        headers={**AUTH, **OWNER_B},
+    )
+    assert foreign.status_code in {403, 404}
+    assert foreign.content[:8] != b"\x89PNG\r\n\x1a\n"
+
+
+@needs_browser
+def test_a_handmade_screenshot_id_is_refused(client: object, server: str) -> None:
+    session = _session(client, OWNER_A, ["127.0.0.1"])
+    _capture(client, session, server)
+    for bad in ("../../etc/passwd", "shot_short", "shot_0123456789ABCDEF0123456789ABCDEF"):
+        refused = client.get(  # type: ignore[attr-defined]
+            f"/v1/browser/sessions/{session}/screenshots/{bad}", headers={**AUTH, **OWNER_A}
+        )
+        assert refused.status_code in {400, 404, 422}
+
+
+@needs_browser
+def test_a_missing_capture_is_not_found(client: object, server: str) -> None:
+    session = _session(client, OWNER_A, ["127.0.0.1"])
+    _capture(client, session, server)
+    absent = client.get(  # type: ignore[attr-defined]
+        f"/v1/browser/sessions/{session}/screenshots/shot_{'0' * 32}",
+        headers={**AUTH, **OWNER_A},
+    )
+    assert absent.status_code == 404

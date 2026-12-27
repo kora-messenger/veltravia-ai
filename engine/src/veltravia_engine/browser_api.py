@@ -73,7 +73,11 @@ def _error(code: str, message: str, status: int) -> HTTPException:
 
 def _status_for(error: BrowserError) -> int:
     """A stable mapping, so a caller can tell 'not yours' from 'not allowed' from 'bad input'."""
-    if error.code in {"BROWSER_SESSION_NOT_FOUND"}:
+    if error.code in {
+        "BROWSER_SESSION_NOT_FOUND",
+        # A capture that is not there is a missing resource, not a malformed request.
+        "BROWSER_SCREENSHOT_NOT_FOUND",
+    }:
         return 404
     if error.code.startswith("BROWSER_APPROVAL"):
         return 409

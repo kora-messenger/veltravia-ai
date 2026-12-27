@@ -301,9 +301,7 @@ class FileStore:
 
     # --- reading --------------------------------------------------------------------------
 
-    def store_screenshot(
-        self, *, owner_ref: str, session_id: str, data: bytes
-    ) -> dict[str, Any]:
+    def store_screenshot(self, *, owner_ref: str, session_id: str, data: bytes) -> dict[str, Any]:
         """Store one capture under a server-chosen id, or refuse it without writing anything."""
         if not data:
             raise BrowserError("BROWSER_SCREENSHOT_EMPTY", "the capture held no bytes")
@@ -312,9 +310,7 @@ class FileStore:
                 "BROWSER_SCREENSHOT_TOO_LARGE", "the capture is larger than this store accepts"
             )
         if not data.startswith(PNG_MAGIC):
-            raise BrowserError(
-                "BROWSER_SCREENSHOT_TYPE_REFUSED", "the capture is not a PNG image"
-            )
+            raise BrowserError("BROWSER_SCREENSHOT_TYPE_REFUSED", "the capture is not a PNG image")
         directory = self.screenshots_dir(owner_ref, session_id)
         self._enforce_count(directory)
         screenshot_id = f"shot_{uuid.uuid4().hex}"
@@ -331,9 +327,7 @@ class FileStore:
             "name": f"{screenshot_id}.png",
         }
 
-    def resolve_screenshot(
-        self, *, owner_ref: str, session_id: str, screenshot_id: str
-    ) -> Path:
+    def resolve_screenshot(self, *, owner_ref: str, session_id: str, screenshot_id: str) -> Path:
         """One capture, inside this owner's and session's directory only."""
         if not _SCREENSHOT_ID.match(screenshot_id):
             raise BrowserError("BROWSER_SCREENSHOT_NOT_FOUND", "no such screenshot")
