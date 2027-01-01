@@ -58,6 +58,9 @@ function positiveInt(value: unknown, max: number): number | null {
   return value;
 }
 
+/** The expectations the engine evaluates. Anything else is refused, never silently ignored. */
+export const EXPECTATION_KEYS = new Set(['url_contains', 'title_contains', 'text_present']);
+
 const ACTION_FIELDS = new Set([
   'action',
   'correlationId',
@@ -76,6 +79,44 @@ const ACTION_FIELDS = new Set([
  * Validate one action. Unknown fields are refused rather than ignored, because an ignored field
  * looks to the caller like a setting that took effect.
  */
+/**
+ * Validate an expectation map. Only the three names the engine evaluates are accepted, and an empty
+ * value is refused: both would otherwise look to the caller like a check that ran and passed.
+ */
+function expectationOf(
+  reply: FastifyReply,
+  value: unknown,
+): Record<string, string> | undefined | null {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    fail(reply, 'BROWSER_EXPECT_INVALID', 'expect must be an object of strings.', 422);
+    return null;
+  }
+  const entries = Object.entries(value as Record<string, unknown>);
+  const unsupported = entries
+    .map(([key]) => key)
+    .filter((key) => !EXPECTATION_KEYS.has(key))
+    .sort();
+  if (unsupported.length > 0) {
+    fail(
+      reply,
+      'BROWSER_EXPECT_UNSUPPORTED',
+      `These expectations are not supported: ${unsupported.join(', ')}; supported: ${[...EXPECTATION_KEYS].sort().join(', ')}.`,
+      422,
+    );
+    return null;
+  }
+  const map: Record<string, string> = {};
+  for (const [key, raw] of entries) {
+    if (typeof raw !== 'string' || raw.trim() === '') {
+      fail(reply, 'BROWSER_EXPECT_INVALID', 'An expectation cannot be empty.', 422);
+      return null;
+    }
+    map[key] = raw;
+  }
+  return map;
+}
+
 function actionOf(
   payload: Record<string, unknown>,
   reply: FastifyReply,
@@ -106,6 +147,8 @@ function actionOf(
   };
   try {
     const fields = payload['fields'];
+    const expect = expectationOf(reply, payload['expect']);
+    if (expect === null) return null;
     if (
       fields !== undefined &&
       (typeof fields !== 'object' ||
@@ -134,6 +177,7 @@ function actionOf(
         ? {}
         : { approvalId: optionalString('approvalId') as string }),
       ...(fields === undefined ? {} : { fields: fields as Record<string, string> }),
+      ...(expect === undefined ? {} : { expect }),
       ...(typeof payload['submits'] === 'boolean' ? { submits: payload['submits'] } : {}),
       ...(typeof payload['personalData'] === 'boolean'
         ? { personalData: payload['personalData'] }

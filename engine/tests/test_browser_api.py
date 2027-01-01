@@ -200,22 +200,51 @@ def test_one_owner_cannot_reach_another_owners_session(
     browser_client: TestClient, base_url: str
 ) -> None:
     mine = _session(browser_client, SCOPE)
+    other = {**AUTH, **OTHER_SCOPE}
+    # Knowing a session id is not enough: every session operation answers 404 for a foreign owner,
+    # so a caller cannot tell a session they may not touch from one that does not exist.
+    denials = [
+        browser_client.get(f"/v1/browser/sessions/{mine}", headers=other),
+        browser_client.post(
+            f"/v1/browser/sessions/{mine}/actions",
+            headers=other,
+            json={"action": "browser.navigate", "url": f"{base_url}/"},
+        ),
+        browser_client.post(f"/v1/browser/sessions/{mine}/pause", headers=other),
+        browser_client.post(f"/v1/browser/sessions/{mine}/resume", headers=other),
+        browser_client.delete(f"/v1/browser/sessions/{mine}", headers=other),
+        browser_client.get(f"/v1/browser/sessions/{mine}/files", headers=other),
+        browser_client.post(
+            f"/v1/browser/sessions/{mine}/approvals",
+            headers=other,
+            json={"action": "browser.form.fill", "fields": {"#a": "b"}},
+        ),
+    ]
+    for response in denials:
+        assert response.status_code == 404, response.text
+        assert response.json()["detail"]["code"] == "BROWSER_SESSION_NOT_FOUND"
+    # A foreign owner's approval list is empty rather than an error, so it leaks no session.
     assert (
-        browser_client.get(
-            f"/v1/browser/sessions/{mine}", headers={**AUTH, **OTHER_SCOPE}
-        ).status_code
-        == 404
+        browser_client.get(f"/v1/browser/sessions/{mine}/approvals", headers=other).json()[
+            "approvals"
+        ]
+        == []
+    )
+    listed = browser_client.get("/v1/browser/sessions", headers=other).json()
+    assert all(entry["sessionId"] != mine for entry in listed["sessions"])
+    # The owner keeps access to their own session.
+    assert (
+        browser_client.get(f"/v1/browser/sessions/{mine}", headers={**AUTH, **SCOPE}).status_code
+        == 200
     )
     assert (
         browser_client.post(
             f"/v1/browser/sessions/{mine}/actions",
-            headers={**AUTH, **OTHER_SCOPE},
+            headers={**AUTH, **SCOPE},
             json={"action": "browser.navigate", "url": f"{base_url}/"},
         ).json()["result"]["status"]
-        == "refused"
+        == "completed"
     )
-    listed = browser_client.get("/v1/browser/sessions", headers={**AUTH, **OTHER_SCOPE}).json()
-    assert all(entry["sessionId"] != mine for entry in listed["sessions"])
 
 
 def test_pause_resume_and_close_change_what_the_api_allows(

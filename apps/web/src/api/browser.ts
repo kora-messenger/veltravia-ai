@@ -28,6 +28,19 @@ export interface BrowserSessionView {
   readonly allowedDomains: readonly string[];
 }
 
+/** One expectation and whether the live page satisfied it. */
+export interface BrowserCheckView {
+  readonly name: string;
+  readonly matched: boolean;
+}
+
+/** What a verification did, and why, without ever carrying page text back. */
+export interface BrowserVerificationView {
+  readonly matched: boolean | null;
+  readonly checks: readonly BrowserCheckView[];
+  readonly reason: 'passed' | 'failed' | 'timeout' | 'engine_error' | null;
+}
+
 export interface BrowserActionView {
   readonly action: string;
   readonly status: string;
@@ -40,6 +53,7 @@ export interface BrowserActionView {
   readonly detail: string | null;
   readonly approvalId: string | null;
   readonly screenshot: BrowserScreenshotView | null;
+  readonly verification: BrowserVerificationView | null;
 }
 
 /** A capture the engine kept for this owner. Retrieved through the API, never a public URL. */
@@ -230,6 +244,34 @@ function screenshotOf(raw: unknown): BrowserScreenshotView | null {
   };
 }
 
+function verificationOf(
+  observed: unknown,
+  errorCode: string | null,
+): BrowserVerificationView | null {
+  if (typeof observed !== 'object' || observed === null) {
+    return errorCode === null ? null : { matched: null, checks: [], reason: reasonOf(errorCode) };
+  }
+  const source = observed as Record<string, unknown>;
+  const rawChecks = Array.isArray(source['checks']) ? source['checks'] : [];
+  const checks = rawChecks.flatMap((entry) => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const check = entry as Record<string, unknown>;
+    if (typeof check['name'] !== 'string' || typeof check['matched'] !== 'boolean') return [];
+    return [{ name: check['name'], matched: check['matched'] }];
+  });
+  const matched = typeof source['matched'] === 'boolean' ? source['matched'] : null;
+  if (matched === null && checks.length === 0) {
+    return errorCode === null ? null : { matched: null, checks: [], reason: reasonOf(errorCode) };
+  }
+  return { matched, checks, reason: errorCode === null ? 'passed' : reasonOf(errorCode) };
+}
+
+function reasonOf(errorCode: string): BrowserVerificationView['reason'] {
+  if (errorCode === 'BROWSER_VERIFICATION_FAILED') return 'failed';
+  if (errorCode === 'BROWSER_TIMEOUT') return 'timeout';
+  return 'engine_error';
+}
+
 function actionOf(raw: unknown): BrowserActionView {
   const value = record(raw);
   if (typeof value['action'] !== 'string' || typeof value['correlationId'] !== 'string') {
@@ -247,6 +289,7 @@ function actionOf(raw: unknown): BrowserActionView {
     detail: text(value['detail']),
     approvalId: text(value['approvalId']),
     screenshot: screenshotOf(value['screenshot']),
+    verification: verificationOf(value['observed'], text(value['errorCode'])),
   };
 }
 

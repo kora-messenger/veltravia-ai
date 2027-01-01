@@ -63,7 +63,23 @@ export interface BrowserSessionView {
   readonly allowedDomains: readonly string[];
 }
 
-export type BrowserActionStatus = 'completed' | 'refused' | 'awaiting_approval';
+export type BrowserActionStatus = 'completed' | 'failed' | 'refused' | 'awaiting_approval';
+
+/** One expectation and whether the live page satisfied it. */
+export interface BrowserCheckView {
+  readonly name: string;
+  readonly matched: boolean;
+}
+
+/**
+ * What a verification actually did. `reason` separates a check that ran and failed from one the
+ * engine never evaluated, so a timeout is never shown as a failed expectation.
+ */
+export interface BrowserVerificationView {
+  readonly matched: boolean | null;
+  readonly checks: readonly BrowserCheckView[];
+  readonly reason: 'passed' | 'failed' | 'timeout' | 'engine_error' | null;
+}
 
 export interface BrowserActionView {
   readonly action: string;
@@ -77,6 +93,7 @@ export interface BrowserActionView {
   readonly detail: string | null;
   readonly approvalId: string | null;
   readonly screenshot: BrowserScreenshotView | null;
+  readonly verification: BrowserVerificationView | null;
 }
 
 export interface BrowserApprovalView {
@@ -617,6 +634,43 @@ function screenshotOf(observed: unknown): BrowserScreenshotView | null {
   };
 }
 
+/**
+ * The engine reports `{matched, checks:[{name, matched}]}` and nothing about the page. A status of
+ * failed with the verification code is a check that ran and did not match; any other code means the
+ * engine never got that far, and the two must not look alike.
+ */
+function verificationOf(
+  observed: unknown,
+  status: string,
+  errorCode: string | null,
+): BrowserVerificationView | null {
+  const source =
+    typeof observed === 'object' && observed !== null ? (observed as Record<string, unknown>) : {};
+  const rawChecks = Array.isArray(source['checks']) ? source['checks'] : [];
+  const checks: BrowserCheckView[] = rawChecks.flatMap((entry) => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const check = entry as Record<string, unknown>;
+    if (typeof check['name'] !== 'string' || typeof check['matched'] !== 'boolean') return [];
+    return [{ name: check['name'], matched: check['matched'] }];
+  });
+  const matched = typeof source['matched'] === 'boolean' ? source['matched'] : null;
+  // No expectation means nothing was checked. A vacuous pass is not a verification, so an empty
+  // check list never reports 'passed' no matter what the engine said.
+  if (checks.length === 0) {
+    return errorCode === null ? null : { matched: null, checks: [], reason: reasonFor(errorCode) };
+  }
+  if (status === 'completed' && errorCode === null) {
+    return { matched, checks, reason: 'passed' };
+  }
+  return { matched: false, checks, reason: reasonFor(errorCode) };
+}
+
+function reasonFor(errorCode: string | null): BrowserVerificationView['reason'] {
+  if (errorCode === 'BROWSER_VERIFICATION_FAILED') return 'failed';
+  if (errorCode === 'BROWSER_TIMEOUT') return 'timeout';
+  return 'engine_error';
+}
+
 function actionOf(payload: unknown): BrowserActionView {
   const source = (payload ?? {}) as Record<string, unknown>;
   const raw = (source['result'] ?? source) as Record<string, unknown>;
@@ -624,7 +678,9 @@ function actionOf(payload: unknown): BrowserActionView {
   return {
     action: String(raw['action'] ?? 'unknown'),
     status:
-      status === 'completed' || status === 'awaiting_approval' ? status : ('refused' as const),
+      status === 'completed' || status === 'awaiting_approval' || status === 'failed'
+        ? status
+        : ('refused' as const),
     risk: raw['risk'] === undefined || raw['risk'] === null ? null : String(raw['risk']),
     correlationId: String(raw['correlationId'] ?? ''),
     url: raw['url'] === undefined || raw['url'] === null ? null : String(raw['url']),
@@ -638,6 +694,11 @@ function actionOf(payload: unknown): BrowserActionView {
         ? null
         : String(raw['approvalId']),
     screenshot: screenshotOf(raw['observed']),
+    verification: verificationOf(
+      raw['observed'],
+      status,
+      raw['errorCode'] === undefined || raw['errorCode'] === null ? null : String(raw['errorCode']),
+    ),
   };
 }
 

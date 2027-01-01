@@ -38,6 +38,7 @@ import {
   type BrowserFileView,
   type BrowserSessionView,
   type BrowserBillingSummary,
+  type BrowserVerificationView,
   type BrowserCosts,
 } from '../api/browser';
 import { Badge, Button, EmptyState, ErrorState, Input, Spinner } from '../components/ui';
@@ -119,6 +120,26 @@ function billingLine(billing: BrowserBillingSummary): string {
         billing.reason === null ? '' : `: ${billing.reason}`
       }.`;
   }
+}
+
+/**
+ * A verification is only a pass when the engine says the checks ran and matched. A timeout and an
+ * engine error are not failed expectations, and an empty expectation list verified nothing.
+ */
+function verifyHeadline(verification: BrowserVerificationView): string {
+  if (verification.reason === 'timeout') {
+    return 'Verification timed out before the page could be checked. Nothing was verified.';
+  }
+  if (verification.reason === 'engine_error') {
+    return 'Verification could not run: the engine reported an error. Nothing was verified.';
+  }
+  if (verification.reason === 'failed') {
+    return 'Verification failed: the page did not match every expectation.';
+  }
+  if (verification.checks.length === 0) {
+    return 'No expectations were supplied, so nothing was verified.';
+  }
+  return 'Verification passed: every expectation matched.';
 }
 
 export function BrowserWorkspacePage(): React.JSX.Element {
@@ -802,6 +823,20 @@ export function BrowserWorkspacePage(): React.JSX.Element {
                     {result.detail !== null && <p className="v-browser__muted">{result.detail}</p>}
                     {result.errorCode !== null && (
                       <p className="v-browser__error">{result.errorCode}</p>
+                    )}
+                    {result.verification != null && (
+                      <div className="v-browser__verify" role="status">
+                        <p>{verifyHeadline(result.verification)}</p>
+                        {result.verification.checks.length > 0 && (
+                          <ul className="v-browser__verify-list">
+                            {result.verification.checks.map((check) => (
+                              <li key={check.name} data-matched={check.matched}>
+                                {check.name}: {check.matched ? 'passed' : 'failed'}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
                     )}
                     {result.approvalId !== null && (
                       <p className="v-browser__muted">

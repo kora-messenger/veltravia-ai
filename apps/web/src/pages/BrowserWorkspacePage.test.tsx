@@ -731,4 +731,92 @@ describe('browser workspace: screenshot preview', () => {
     expect(await screen.findByText(/did not keep/)).toBeTruthy();
     expect(api.getBrowserScreenshot).not.toHaveBeenCalled();
   });
+
+  it('shows each expectation and whether it matched', async () => {
+    api.actInBrowser.mockResolvedValue({
+      action: action({
+        action: 'browser.action.verify',
+        status: 'completed',
+        detail: 'verified',
+        verification: {
+          matched: true,
+          checks: [
+            { name: 'url_contains', matched: true },
+            { name: 'text_present', matched: true },
+          ],
+          reason: 'passed',
+        },
+      }),
+      billing: null,
+    });
+    await renderPage();
+    fireEvent.change(screen.getByLabelText('Browser action'), { target: { value: 'verify' } });
+    fireEvent.change(screen.getByLabelText('Expected text'), { target: { value: 'pricing' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run action' }));
+    expect(await screen.findByText(/Verification passed/)).toBeTruthy();
+    expect(screen.getByText('url_contains: passed')).toBeTruthy();
+    expect(screen.getByText('text_present: passed')).toBeTruthy();
+  });
+
+  it('reports a failed expectation as failed, not as success', async () => {
+    api.actInBrowser.mockResolvedValue({
+      action: action({
+        action: 'browser.action.verify',
+        status: 'failed',
+        errorCode: 'BROWSER_VERIFICATION_FAILED',
+        detail: 'not verified',
+        verification: {
+          matched: false,
+          checks: [
+            { name: 'url_contains', matched: true },
+            { name: 'text_present', matched: false },
+          ],
+          reason: 'failed',
+        },
+      }),
+      billing: null,
+    });
+    await renderPage();
+    fireEvent.change(screen.getByLabelText('Browser action'), { target: { value: 'verify' } });
+    fireEvent.change(screen.getByLabelText('Expected text'), { target: { value: 'pricing' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run action' }));
+    expect(await screen.findByText(/Verification failed/)).toBeTruthy();
+    expect(screen.getByText('text_present: failed')).toBeTruthy();
+    expect(screen.queryByText(/Verification passed/)).toBeNull();
+  });
+
+  it('does not call a timed-out verification a failed expectation', async () => {
+    api.actInBrowser.mockResolvedValue({
+      action: action({
+        action: 'browser.action.verify',
+        status: 'failed',
+        errorCode: 'BROWSER_TIMEOUT',
+        detail: 'the action did not finish in time',
+        verification: { matched: null, checks: [], reason: 'timeout' },
+      }),
+      billing: null,
+    });
+    await renderPage();
+    fireEvent.change(screen.getByLabelText('Browser action'), { target: { value: 'verify' } });
+    fireEvent.change(screen.getByLabelText('Expected text'), { target: { value: 'pricing' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run action' }));
+    expect(await screen.findByText(/Verification timed out/)).toBeTruthy();
+    expect(screen.queryByText(/Verification passed/)).toBeNull();
+  });
+
+  it('says nothing was verified when no expectation was supplied', async () => {
+    api.actInBrowser.mockResolvedValue({
+      action: action({
+        action: 'browser.action.verify',
+        status: 'completed',
+        verification: { matched: true, checks: [], reason: 'passed' },
+      }),
+      billing: null,
+    });
+    await renderPage();
+    fireEvent.change(screen.getByLabelText('Browser action'), { target: { value: 'verify' } });
+    fireEvent.change(screen.getByLabelText('Expected text'), { target: { value: 'pricing' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run action' }));
+    expect(await screen.findByText(/nothing was verified/)).toBeTruthy();
+  });
 });

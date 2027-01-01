@@ -33,6 +33,7 @@ from fastapi import FastAPI, File, Header, HTTPException, Query, Request, Upload
 from fastapi.responses import FileResponse, JSONResponse
 
 from .browser import (
+    EXPECTATION_KEYS,
     ActionName,
     ApprovalRegistry,
     BrowserAction,
@@ -114,6 +115,18 @@ def _action_from(body: dict[str, Any], session_id: str) -> BrowserAction:
         not isinstance(key, str) or not isinstance(value, str) for key, value in expect.items()
     ):
         raise _error("BROWSER_ACTION_INVALID", "expect must be a map of strings", 422)
+    unsupported = sorted(set(expect) - EXPECTATION_KEYS)
+    if unsupported:
+        raise _error(
+            "BROWSER_EXPECT_UNSUPPORTED",
+            "these expectations are not supported: "
+            + ", ".join(unsupported)
+            + "; supported: "
+            + ", ".join(sorted(EXPECTATION_KEYS)),
+            422,
+        )
+    if any(value.strip() == "" for value in expect.values()):
+        raise _error("BROWSER_EXPECT_INVALID", "an expectation cannot be empty", 422)
     correlation_id = body.get("correlationId")
     return BrowserAction(
         action=action,  # type: ignore[arg-type]
@@ -380,7 +393,7 @@ def register_browser_routes(
     ) -> JSONResponse:
         require_token(authorization)
         owner_ref = owner_scope(owner_scope_header)
-        runtime = await browser_api.runtime()
+        runtime = await owned_runtime(owner_ref, session_id)
         try:
             return JSONResponse({"session": session_of(runtime.describe(owner_ref, session_id))})
         except BrowserError as error:
@@ -398,7 +411,7 @@ def register_browser_routes(
         owner_ref = owner_scope(owner_scope_header, body)
         action = _action_from(body, session_id)
         approval_id = body.get("approvalId")
-        runtime = await browser_api.runtime()
+        runtime = await owned_runtime(owner_ref, session_id)
         result = await runtime.execute(
             owner_ref=owner_ref,
             action=action,
@@ -417,6 +430,7 @@ def register_browser_routes(
         require_token(authorization)
         body = await body_of(request)
         owner_ref = owner_scope(owner_scope_header, body)
+        await owned_runtime(owner_ref, session_id)
         action = _action_from(body, session_id)
         pending = browser_api.request_approval(
             owner_ref=owner_ref, session_id=session_id, action=action
@@ -470,7 +484,7 @@ def register_browser_routes(
     ) -> JSONResponse:
         require_token(authorization)
         owner_ref = owner_scope(owner_scope_header)
-        runtime = await browser_api.runtime()
+        runtime = await owned_runtime(owner_ref, session_id)
         try:
             return JSONResponse({"session": session_of(runtime.pause(owner_ref, session_id))})
         except BrowserError as error:
@@ -484,7 +498,7 @@ def register_browser_routes(
     ) -> JSONResponse:
         require_token(authorization)
         owner_ref = owner_scope(owner_scope_header)
-        runtime = await browser_api.runtime()
+        runtime = await owned_runtime(owner_ref, session_id)
         try:
             return JSONResponse({"session": session_of(runtime.resume(owner_ref, session_id))})
         except BrowserError as error:
@@ -498,7 +512,7 @@ def register_browser_routes(
     ) -> JSONResponse:
         require_token(authorization)
         owner_ref = owner_scope(owner_scope_header)
-        runtime = await browser_api.runtime()
+        runtime = await owned_runtime(owner_ref, session_id)
         try:
             closed = session_of(await runtime.close(owner_ref, session_id))
             # The runtime reports the session it just closed; the API states the outcome.

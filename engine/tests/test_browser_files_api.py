@@ -291,3 +291,130 @@ def test_a_missing_capture_is_not_found(client: object, server: str) -> None:
         headers={**AUTH, **OWNER_A},
     )
     assert absent.status_code == 404
+
+
+# --- verification expectations (Step 81, Slice 9) --------------------------------------------
+
+
+def _verify(client: object, session: str, expect: dict[str, str]) -> object:
+    return client.post(  # type: ignore[attr-defined]
+        f"/v1/browser/sessions/{session}/actions",
+        headers={**AUTH, **OWNER_A},
+        json={"action": "browser.action.verify", "expect": expect},
+    )
+
+
+@needs_browser
+def test_a_matching_expectation_is_reported_as_verified(client: object, server: str) -> None:
+    session = _session(client, OWNER_A, ["127.0.0.1"])
+    _capture(client, session, server)
+    response = _verify(client, session, {"url_contains": "127.0.0.1", "text_present": "f"})
+    assert response.status_code == 200, response.text
+    result = response.json()["result"]
+    assert result["status"] == "completed"
+    assert result["observed"]["matched"] is True
+    assert all(check["matched"] for check in result["observed"]["checks"])
+
+
+@needs_browser
+def test_an_expectation_that_does_not_match_fails_the_action(client: object, server: str) -> None:
+    session = _session(client, OWNER_A, ["127.0.0.1"])
+    _capture(client, session, server)
+    response = _verify(client, session, {"text_present": "no such string on this page"})
+    assert response.status_code == 200, response.text
+    result = response.json()["result"]
+    assert result["status"] == "failed"
+    assert result["errorCode"] == "BROWSER_VERIFICATION_FAILED"
+    assert result["observed"]["matched"] is False
+
+
+@needs_browser
+def test_an_unsupported_expectation_is_refused(client: object, server: str) -> None:
+    session = _session(client, OWNER_A, ["127.0.0.1"])
+    response = _verify(client, session, {"cookie_present": "session"})
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "BROWSER_EXPECT_UNSUPPORTED"
+
+
+@needs_browser
+def test_an_empty_expectation_value_is_refused(client: object, server: str) -> None:
+    session = _session(client, OWNER_A, ["127.0.0.1"])
+    response = _verify(client, session, {"text_present": "   "})
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "BROWSER_EXPECT_INVALID"
+
+
+@needs_browser
+def test_another_owner_cannot_verify_this_session(client: object, server: str) -> None:
+    session = _session(client, OWNER_A, ["127.0.0.1"])
+    response = client.post(  # type: ignore[attr-defined]
+        f"/v1/browser/sessions/{session}/actions",
+        headers={**AUTH, **OWNER_B},
+        json={"action": "browser.action.verify", "expect": {"url_contains": "127.0.0.1"}},
+    )
+    assert response.status_code in (403, 404)
+
+
+# --- a real timeout (Step 81, Slice 9) ---------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def stalling_server() -> object:
+    """A server that accepts the connection and then says nothing, so a navigation really hangs."""
+    import socket
+
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(8)
+    held: list[socket.socket] = []
+    stop = threading.Event()
+
+    def accept() -> None:
+        while not stop.is_set():
+            try:
+                connection, _ = listener.accept()
+                held.append(connection)  # accepted, never answered: the page never loads
+            except OSError:
+                return
+
+    threading.Thread(target=accept, daemon=True).start()
+    yield f"http://127.0.0.1:{listener.getsockname()[1]}/"
+    stop.set()
+    listener.close()
+    for connection in held:
+        connection.close()
+
+
+@needs_browser
+def test_a_stalled_navigation_times_out_and_stays_owner_scoped(
+    client: object, stalling_server: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The engine's own timeout, not a mocked exception: the page is accepted and never answers."""
+    import veltravia_engine.browser as browser_module
+
+    monkeypatch.setattr(browser_module, "ACTION_TIMEOUT_SECONDS", 1)
+    session = _session(client, OWNER_A, ["127.0.0.1"])
+    response = client.post(  # type: ignore[attr-defined]
+        f"/v1/browser/sessions/{session}/actions",
+        headers={**AUTH, **OWNER_A},
+        json={"action": "browser.navigate", "url": stalling_server},
+    )
+    assert response.status_code == 200, response.text
+    result = response.json()["result"]
+    assert result["status"] == "failed", {
+        k: result.get(k) for k in ("status", "errorCode", "detail")
+    }
+    assert result["errorCode"] == "BROWSER_TIMEOUT", result
+    # A timed-out action must not hand the session to anyone else.
+    assert (
+        client.get(  # type: ignore[attr-defined]
+            f"/v1/browser/sessions/{session}", headers={**AUTH, **OWNER_B}
+        ).status_code
+        == 404
+    )
+    assert (
+        client.get(  # type: ignore[attr-defined]
+            f"/v1/browser/sessions/{session}", headers={**AUTH, **OWNER_A}
+        ).status_code
+        == 200
+    )

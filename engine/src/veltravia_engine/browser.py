@@ -26,6 +26,16 @@ from urllib.parse import urlparse
 
 BROWSER_CONTRACT_VERSION = "1.0"
 
+#: The only expectations the runtime evaluates. A key outside this set is refused rather than
+#: ignored: an ignored expectation looks to the caller like a check that passed.
+EXPECTATION_KEYS: frozenset[str] = frozenset({"url_contains", "title_contains", "text_present"})
+
+#: How long one action may take before the engine gives up on it. Bounded and overridable so a
+#: deployment can tighten it; a test can shorten it to prove the timeout path without a 30s wait.
+ACTION_TIMEOUT_SECONDS: int = max(
+    1, min(120, int(os.environ.get("VELTRAVIA_BROWSER_ACTION_TIMEOUT", "30")))
+)
+
 ActionName = Literal[
     "browser.session.create",
     "browser.session.inspect",
@@ -514,11 +524,19 @@ class BrowserRuntime:
         session.actions += 1
         try:
             result = await asyncio.wait_for(
-                self._dispatch(session, action), timeout=min(30, session.policy.max_session_seconds)
+                self._dispatch(session, action),
+                timeout=min(ACTION_TIMEOUT_SECONDS, session.policy.max_session_seconds),
             )
         except TimeoutError:
-            return self._refused(
-                action, BrowserError("BROWSER_TIMEOUT", "the action did not finish in time"), risk
+            # A timeout is a failure to finish, not a policy refusal: the action was allowed and
+            # attempted. Reporting it as refused would say the engine never tried.
+            return self._result(
+                action,
+                "failed",
+                started,
+                risk,
+                error_code="BROWSER_TIMEOUT",
+                detail="the action did not finish in time",
             )
         except BrowserError as error:
             return self._refused(action, error, risk)
@@ -528,15 +546,18 @@ class BrowserRuntime:
                 BrowserError("BROWSER_ACTION_FAILED", f"{type(error).__name__}: {error}"[:300]),
                 risk,
             )
+        # A verification that ran and did not match is a failure, not a success with a sad detail.
+        failed = result.get("status") == "failed"
         return self._result(
             action,
-            "completed",
+            "failed" if failed else "completed",
             started,
             risk,
             url=result.get("url"),
             title=result.get("title"),
             detail=result.get("detail", ""),
             observed=result.get("observed", {}),
+            error_code=result.get("error_code") if failed else None,
         )
 
     def files(self) -> Any:
@@ -727,22 +748,25 @@ class BrowserRuntime:
             }
         if action.action == "browser.action.verify":
             body = await page.inner_text("body") if await page.query_selector("body") else ""
-            url_ok = action.expect.get("url_contains")
-            text_ok = action.expect.get("text_present")
-            title_ok = action.expect.get("title_contains")
             title = await page.title()
-            matched = True
-            if url_ok is not None:
-                matched = matched and url_ok in page.url
-            if text_ok is not None:
-                matched = matched and text_ok in body
-            if title_ok is not None:
-                matched = matched and title_ok in title
+            seen = {"url_contains": page.url, "title_contains": title, "text_present": body}
+            # Only the names and whether each one matched cross back: the page text, the title and
+            # the URL can hold personal data, so they are compared here and never recorded.
+            checks = [
+                {"name": name, "matched": expected in seen[name]}
+                for name, expected in action.expect.items()
+            ]
+            matched = all(check["matched"] for check in checks)
             return {
                 "url": page.url,
                 "title": title,
                 "detail": "verified" if matched else "not verified",
-                "observed": {"matched": matched},
+                "observed": {"matched": matched, "checks": checks},
+                **(
+                    {}
+                    if matched
+                    else {"status": "failed", "error_code": "BROWSER_VERIFICATION_FAILED"}
+                ),
             }
         raise BrowserError(
             "BROWSER_ACTION_UNKNOWN", f"{action.action} is not implemented by this runtime"
