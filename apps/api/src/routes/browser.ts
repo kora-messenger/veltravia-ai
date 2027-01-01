@@ -194,7 +194,7 @@ export function registerBrowserRoutes(
   options: {
     readonly browser: BrowserService;
     /** Trusted identity. Defaults to fail-closed, exactly like the orchestration routes. */
-    readonly ownerOf?: (request: FastifyRequest) => string | null;
+    readonly ownerOf?: (request: FastifyRequest) => string | null | Promise<string | null>;
     /** Ceiling for one uploaded file. The engine enforces its own limit as well. */
     readonly maxUploadBytes?: number;
     /**
@@ -251,7 +251,7 @@ export function registerBrowserRoutes(
    * scoped to the caller: the prices come from the existing policy table, not from this file.
    */
   app.get('/api/browser/costs', async (request, reply) => {
-    const owner = ownerOf(request);
+    const owner = await ownerOf(request);
     if (owner === null) return refuse(reply);
     try {
       return reply.send({
@@ -263,7 +263,7 @@ export function registerBrowserRoutes(
   });
 
   app.post('/api/browser/sessions', async (request, reply) => {
-    const owner = ownerOf(request);
+    const owner = await ownerOf(request);
     if (owner === null) return refuse(reply);
     const wait = createLimiter.take(`browser:create:${owner}`);
     if (wait > 0) return limited(reply, 'create', wait);
@@ -325,7 +325,7 @@ export function registerBrowserRoutes(
   });
 
   app.get('/api/browser/sessions', async (request, reply) => {
-    const owner = ownerOf(request);
+    const owner = await ownerOf(request);
     if (owner === null) return refuse(reply);
     const wait = readLimiter.take(`browser:list:${owner}`);
     if (wait > 0) return limited(reply, 'list', wait);
@@ -337,7 +337,7 @@ export function registerBrowserRoutes(
   });
 
   app.get<{ Params: { id: string } }>('/api/browser/sessions/:id', async (request, reply) => {
-    const owner = ownerOf(request);
+    const owner = await ownerOf(request);
     if (owner === null) return refuse(reply);
     const wait = readLimiter.take(`browser:get:${owner}`);
     if (wait > 0) return limited(reply, 'get', wait);
@@ -354,7 +354,7 @@ export function registerBrowserRoutes(
   app.post<{ Params: { id: string } }>(
     '/api/browser/sessions/:id/actions',
     async (request, reply) => {
-      const owner = ownerOf(request);
+      const owner = await ownerOf(request);
       if (owner === null) return refuse(reply);
       const wait = actionLimiter.take(`browser:act:${owner}`);
       if (wait > 0) return limited(reply, 'act', wait);
@@ -398,7 +398,7 @@ export function registerBrowserRoutes(
   app.post<{ Params: { id: string } }>(
     '/api/browser/sessions/:id/approvals',
     async (request, reply) => {
-      const owner = ownerOf(request);
+      const owner = await ownerOf(request);
       if (owner === null) return refuse(reply);
       const wait = actionLimiter.take(`browser:approve:${owner}`);
       if (wait > 0) return limited(reply, 'approvals', wait);
@@ -426,7 +426,7 @@ export function registerBrowserRoutes(
   app.get<{ Params: { id: string } }>(
     '/api/browser/sessions/:id/approvals',
     async (request, reply) => {
-      const owner = ownerOf(request);
+      const owner = await ownerOf(request);
       if (owner === null) return refuse(reply);
       const wait = readLimiter.take(`browser:approvals:${owner}`);
       if (wait > 0) return limited(reply, 'approvals', wait);
@@ -441,7 +441,7 @@ export function registerBrowserRoutes(
   app.post<{ Params: { id: string; approvalId: string } }>(
     '/api/browser/sessions/:id/approvals/:approvalId',
     async (request, reply) => {
-      const owner = ownerOf(request);
+      const owner = await ownerOf(request);
       if (owner === null) return refuse(reply);
       const wait = actionLimiter.take(`browser:decide:${owner}`);
       if (wait > 0) return limited(reply, 'decide', wait);
@@ -479,7 +479,7 @@ export function registerBrowserRoutes(
     app.post<{ Params: { id: string } }>(
       `/api/browser/sessions/:id/${verb}`,
       async (request, reply) => {
-        const owner = ownerOf(request);
+        const owner = await ownerOf(request);
         if (owner === null) return refuse(reply);
         const wait = actionLimiter.take(`browser:${verb}:${owner}`);
         if (wait > 0) return limited(reply, verb, wait);
@@ -497,7 +497,7 @@ export function registerBrowserRoutes(
   }
 
   app.delete<{ Params: { id: string } }>('/api/browser/sessions/:id', async (request, reply) => {
-    const owner = ownerOf(request);
+    const owner = await ownerOf(request);
     if (owner === null) return refuse(reply);
     const wait = actionLimiter.take(`browser:close:${owner}`);
     if (wait > 0) return limited(reply, 'close', wait);
@@ -526,7 +526,7 @@ export function registerBrowserRoutes(
   };
 
   app.get<{ Params: { id: string } }>('/api/browser/sessions/:id/files', async (request, reply) => {
-    const owner = ownerOf(request);
+    const owner = await ownerOf(request);
     if (owner === null) return refuse(reply);
     const wait = filesLimiter.take(`browser:files:${owner}`);
     if (wait > 0) return limited(reply, 'files', wait);
@@ -540,7 +540,7 @@ export function registerBrowserRoutes(
   app.get<{ Params: { id: string; fileId: string } }>(
     '/api/browser/sessions/:id/files/:fileId/metadata',
     async (request, reply) => {
-      const owner = ownerOf(request);
+      const owner = await ownerOf(request);
       if (owner === null) return refuse(reply);
       const wait = filesLimiter.take(`browser:files:${owner}`);
       if (wait > 0) return limited(reply, 'files', wait);
@@ -557,7 +557,7 @@ export function registerBrowserRoutes(
   app.get<{ Params: { id: string; fileId: string } }>(
     '/api/browser/sessions/:id/files/:fileId',
     async (request, reply) => {
-      const owner = ownerOf(request);
+      const owner = await ownerOf(request);
       if (owner === null) return refuse(reply);
       const wait = filesLimiter.take(`browser:download:${owner}`);
       if (wait > 0) return limited(reply, 'download', wait);
@@ -596,7 +596,7 @@ export function registerBrowserRoutes(
   app.get<{ Params: { id: string; screenshotId: string } }>(
     '/api/browser/sessions/:id/screenshots/:screenshotId',
     async (request, reply) => {
-      const owner = ownerOf(request);
+      const owner = await ownerOf(request);
       if (owner === null) return refuse(reply);
       const wait = screenshotLimiter.take(`browser:screenshot:${owner}`);
       if (wait > 0) return limited(reply, 'screenshot', wait);
@@ -639,7 +639,7 @@ export function registerBrowserRoutes(
   app.post<{ Params: { id: string } }>(
     '/api/browser/sessions/:id/files',
     async (request, reply) => {
-      const owner = ownerOf(request);
+      const owner = await ownerOf(request);
       if (owner === null) return refuse(reply);
       const wait = uploadLimiter.take(`browser:upload:${owner}`);
       if (wait > 0) return limited(reply, 'upload', wait);

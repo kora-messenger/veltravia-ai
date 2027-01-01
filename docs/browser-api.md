@@ -101,3 +101,29 @@ the retention sweep removes session directories older than the store's window.
 
 Credits: capture is priced as `browser.screenshot.capture` through the existing Integration Credits
 path. Retrieval reserves nothing and charges nothing, so previewing a capture never bills twice.
+
+## Production identity
+
+Every owner-facing browser route resolves the owner through one seam,
+`createOwnerIdentityResolver` in `apps/api/src/trusted-identity.ts`. With no identity verifier
+configured the resolver answers `null` for every request, and the routes refuse with
+`409 AGENT_IDENTITY_UNAVAILABLE`. That is not a browser bug: it is the browser surface telling the
+truth about a deployment that cannot prove who is asking.
+
+The rest of the backend identifies a caller by `x-veltravia-owner-ref`, or `VELTRAVIA_DEFAULT_OWNER_REF`
+when the header is absent. Both are set by the caller, so neither is proof, and the browser routes
+refuse rather than inherit that assumption.
+
+The dependency, precisely: an `IdentityVerifier` whose `verify(request)` returns
+`{ ownerRef, expiresAt }` derived from something the caller cannot forge - a signed session cookie, a
+platform-issued token verified against the issuer's keys, or an mTLS principal. It must not read an
+owner from the body, the query or a caller-set header. Once such a verifier exists, wiring it at the
+single `browserIdentityVerifier` binding in `server.ts` gives owner identity to every browser route;
+no other change is needed, and an expired or malformed proof is refused inside the resolver rather
+than downstream.
+
+What the seam already guarantees, with tests: no verifier means refusal, a proved and unexpired
+subject is accepted, an expired proof is refused, a verifier that returns nothing or throws is
+refused, a blank or non-string subject is refused, and a spoofed `x-veltravia-owner-ref` header is
+ignored even when a verifier is present. Billing continues to file against the resolved owner, so
+credits follow the authenticated account rather than a header.

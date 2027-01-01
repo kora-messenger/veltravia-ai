@@ -181,6 +181,7 @@ import {
   createEngineBrowserRuntime,
   engineBrowserSettingsFromEnv,
 } from './browser-service.js';
+import { createOwnerIdentityResolver, type IdentityVerifier } from './trusted-identity.js';
 import { registerOrchestrationRoutes } from './routes/orchestrations.js';
 import { createAgentMonitoringService } from './agent-monitoring-service.js';
 import { registerAgentMonitoringRoutes } from './routes/agent-monitoring.js';
@@ -1310,8 +1311,17 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       files: 1,
     },
   });
+  /*
+   * Step 81, Slice 10: browser ownership is resolved through the trusted identity seam, in one
+   * place. This deployment has no identity verifier, so the resolver refuses every request and the
+   * owner-facing browser routes answer 409 AGENT_IDENTITY_UNAVAILABLE - the same fail-closed answer
+   * as before, now coming from the one seam a real verifier plugs into. Nothing here reads an owner
+   * from a header, a body or a default.
+   */
+  const browserIdentityVerifier: IdentityVerifier | null = null;
   registerBrowserRoutes(app, {
     browser: browserService,
+    ownerOf: createOwnerIdentityResolver(browserIdentityVerifier),
     maxUploadBytes: Number(env.VELTRAVIA_BROWSER_MAX_UPLOAD_BYTES ?? '') || 8 * 1024 * 1024,
     credits: integrationCreditService,
   });
