@@ -24,6 +24,13 @@ WORKDIR /app
 # before the engine so `playwright install --with-deps` can run as root and its apt lists can go.
 COPY engine/pyproject.toml /app/pyproject.toml
 COPY engine/src /app/src
+
+# Playwright's CLI is a Node binary and needs libatomic before it can install anything, including
+# the system libraries it would otherwise install for Chromium. Slim images do not carry it.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends libatomic1 ca-certificates \
+  && find /var/lib/apt/lists -mindepth 1 -delete
+
 RUN pip install --no-cache-dir /app "playwright==1.66.1" \
   && playwright install --with-deps chromium \
   && find /var/lib/apt/lists -mindepth 1 -delete
