@@ -29,6 +29,41 @@ from .registry import AGENT_REGISTRY, AgentRegistry
 DEFAULT_TOKEN_HEADER = "authorization"
 
 
+def chromium_path() -> str | None:
+    """The Chromium binary this process would launch, or None when there is none.
+
+    Checked without starting a browser, because readiness must be cheap enough to poll. The
+    configured path wins; otherwise Playwright's own download directory is searched, newest first.
+    """
+    configured = (
+        os.environ.get("VELTRAVIA_CHROME_PATH") or os.environ.get("VELTRAVIA_BROWSER_CHROME") or ""
+    ).strip()
+    if configured:
+        return configured if os.path.exists(configured) else None
+    root = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or os.path.join(
+        os.path.expanduser("~"), ".cache", "ms-playwright"
+    )
+    if not os.path.isdir(root):
+        return None
+    for entry in sorted(os.listdir(root), reverse=True):
+        if not entry.startswith("chromium-"):
+            continue
+        for relative in ("chrome-linux/chrome", "chrome-linux/headless_shell"):
+            candidate = os.path.join(root, entry, relative)
+            if os.path.exists(candidate):
+                return candidate
+    return None
+
+
+def browser_storage_dir() -> str:
+    """Where uploaded and downloaded browser files live, created if it is not there."""
+    directory = os.environ.get("VELTRAVIA_BROWSER_FILES_DIR") or os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), ".browser-files"
+    )
+    os.makedirs(directory, exist_ok=True)
+    return directory
+
+
 @dataclass
 class EngineState:
     token: str | None
@@ -143,8 +178,40 @@ def create_app(env: Mapping[str, str] | None = None) -> FastAPI:
         event.set()
         return JSONResponse({"cancelled": True})
 
+    @app.get("/ready")
+    async def ready() -> JSONResponse:
+        """Readiness, not liveness: a host must not send traffic to an engine that cannot browse.
+
+        Liveness is /health and stays cheap and dependency-free, because a missing Chromium should
+        never get a healthy process restarted - it should keep it out of the load balancer until
+        the image is fixed.
+        """
+        chrome = chromium_path()
+        storage = browser_storage_dir()
+        checks = {
+            "tokenConfigured": state.token is not None,
+            "chromium": chrome is not None,
+            "storageWritable": os.access(storage, os.W_OK),
+        }
+        healthy = all(checks.values())
+        return JSONResponse(
+            {
+                "status": "ready" if healthy else "not-ready",
+                "checks": checks,
+                "engineVersion": ENGINE_VERSION,
+                "contractVersion": CONTRACT_VERSION,
+            },
+            status_code=200 if healthy else 503,
+        )
+
     # The browser routes reuse this app's token gate rather than carrying their own.
-    register_browser_routes(app, require_token=require_token)
+    browser = register_browser_routes(app, require_token=require_token)
+
+    async def shutdown() -> None:
+        """Close every browser session on the way down, so no Chromium outlives the process."""
+        await browser.stop()
+
+    app.router.add_event_handler("shutdown", shutdown)
 
     return app
 

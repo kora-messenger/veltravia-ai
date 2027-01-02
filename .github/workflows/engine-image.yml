@@ -1,0 +1,91 @@
+name: Engine image
+
+# Packaging, proved rather than assumed. This builds the engine image, checks that Chromium is
+# inside it, boots it and waits for /ready. It pushes nothing and deploys nothing: this repository
+# has no registry credentials and no host, so publishing an image here would be a claim, not a
+# deployment. When a host exists, the push step belongs in this workflow, behind a secret.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'engine/**'
+      - '.github/workflows/engine-image.yml'
+  pull_request:
+    paths:
+      - 'engine/**'
+      - '.github/workflows/engine-image.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: engine-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and boot the engine image
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: engine/Dockerfile
+          push: false
+          load: true
+          tags: veltravia-engine:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: The image carries Chromium and the client library
+        run: |
+          docker run --rm veltravia-engine:ci python - <<'PY'
+          import playwright  # noqa: F401 - the client library must be importable
+          from veltravia_engine.app import chromium_path
+
+          path = chromium_path()
+          assert path, 'no Chromium inside the image'
+          print('chromium:', path)
+          PY
+
+      - name: The image runs as a non-root user
+        run: |
+          user=$(docker run --rm veltravia-engine:ci id -un)
+          echo "running as: $user"
+          test "$user" != "root"
+
+      - name: Readiness answers from the running image
+        run: |
+          docker run -d --name engine -e VELTRAVIA_ENGINE_TOKEN=ci-token -p 8000:8000 veltravia-engine:ci
+          code=000
+          for _ in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/ready || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          if [ "$code" != "200" ]; then
+            echo "readiness answered $code"
+            docker logs engine
+            exit 1
+          fi
+          curl -s http://127.0.0.1:8000/ready
+
+      - name: An unauthenticated call is refused
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/v1/browser/sessions)
+          echo "unauthenticated: $code"
+          test "$code" = "403"
+
+      - name: SIGTERM stops the container cleanly
+        run: |
+          docker stop --time 20 engine
+          test "$(docker inspect -f '{{.State.ExitCode}}' engine)" = "0"
+          docker rm -f engine
+
+      - name: Clean up
+        if: always()
+        run: docker rm -f engine || true
